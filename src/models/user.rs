@@ -1,7 +1,21 @@
 use laravel::auth::{Authenticatable, RememberToken};
 use laravel::hash::PasswordHash;
 use laravel::model::{Faker, IntoCreate, create, factory, model};
+use laravel::prelude::*;
 use laravel::time::Timestamp;
+use serde::{Deserialize, Serialize};
+
+use crate::models::Tenant;
+
+/// A super admin belongs to the platform and has no tenant. Every other role belongs to exactly one tenant;
+/// the `users_role_tenant_check` constraint enforces both rules in the database.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum Role {
+    SuperAdmin,
+    TenantAdmin,
+    Cashier,
+}
 
 #[model]
 #[derive(Authenticatable)]
@@ -9,6 +23,8 @@ pub struct User {
     pub id: u64,
     pub name: String,
     pub email: String,
+    pub role: Role,
+    pub tenant_id: Option<u64>,
     pub email_verified_at: Option<Timestamp>,
     #[serde(skip)]
     pub password: PasswordHash,
@@ -28,7 +44,18 @@ impl UserFactory {
             email: fake.unique().email(),
             email_verified_at: laravel::now(),
             password: "password",
+            role: Role::SuperAdmin,
         })
+    }
+
+    pub fn tenant_admin(self, tenant: &Tenant) -> Self {
+        let tenant_id = tenant.id;
+        self.state(move |user, _| user.role(Role::TenantAdmin).tenant_id(Some(tenant_id)))
+    }
+
+    pub fn cashier(self, tenant: &Tenant) -> Self {
+        let tenant_id = tenant.id;
+        self.state(move |user, _| user.role(Role::Cashier).tenant_id(Some(tenant_id)))
     }
 
     pub fn unverified(self) -> Self {

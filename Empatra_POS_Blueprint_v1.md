@@ -849,7 +849,6 @@ Daftar ini adalah rancangan awal dan dapat disesuaikan saat desain ERD.
 
 -   `tenants`
 -   `tenant_settings`
--   `platform_users`
 -   `plans`
 -   `plan_features`
 -   `subscriptions`
@@ -861,7 +860,8 @@ Daftar ini adalah rancangan awal dan dapat disesuaikan saat desain ERD.
 
 **Tenant & Access:**
 
--   `tenant_users`
+-   `users` (satu tabel untuk Super Admin dan user tenant; kolom `role` dan `tenant_id`,
+    lihat keputusan D1 di `docs/phase-0-report.md`)
 -   `roles`
 -   `permissions`
 -   `role_permissions`
