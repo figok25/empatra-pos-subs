@@ -840,8 +840,8 @@ Prinsip wajib:
 -   Semua query tenant difilter berdasarkan tenant aktif.
 -   Gunakan composite foreign key atau validasi relasi yang memastikan
     referensi tidak menyeberang tenant.
--   Pertimbangkan PostgreSQL Row-Level Security sebagai pertahanan
-    tambahan.
+-   PostgreSQL Row-Level Security dipakai sebagai lapis kedua setelah filter
+    aplikasi (keputusan Phase 1; lihat `docs/tenant-isolation.md`).
 -   Cache, queue job, file path, export, dan pencarian harus memiliki
     konteks tenant.
 -   Uji akses silang tenant secara eksplisit.

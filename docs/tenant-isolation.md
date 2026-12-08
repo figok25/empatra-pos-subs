@@ -1,0 +1,51 @@
+# Isolasi Tenant
+
+Keputusan Phase 1: isolasi tenant memakai dua lapis. Lapis pertama adalah filter `tenant_id` di aplikasi.
+Lapis kedua adalah PostgreSQL Row-Level Security (RLS), supaya satu query yang lupa filter tetap tidak
+membocorkan data tenant lain. Blueprint 6.1 mengikuti dokumen ini.
+
+## Cara kerja
+
+1. `resolve_tenant` (`src/http/middleware/tenant_resolve.rs`) menaruh tenant milik user yang login ke context
+   sebagai `tenant_id`. Job yang di-dispatch dari request mewarisi nilai itu.
+2. `within_tenant(async || { ... })` (`src/models/tenant.rs`) menjalankan kerja bisnis dalam satu transaksi
+   sebagai role `empatra_app` dengan `app.tenant_id` terisi. Tanpa tenant aktif, fungsi ini gagal dan kerjanya
+   tidak dijalankan. Job yang menyentuh tabel bisnis juga wajib memakainya.
+3. Policy RLS pada tabel bisnis hanya meloloskan baris yang `tenant_id`-nya sama dengan `app.tenant_id`.
+
+Seluruh request sengaja tidak dibungkus satu transaksi: session, cache, dan queue ikut transaksi aktif dan
+akan berjalan sebagai role terbatas.
+
+## Tabel baru yang terikat tenant
+
+Setiap migrasi tabel bisnis wajib memuat kolom `tenant_id` (FK ke `tenants`, `NOT NULL`, ber-indeks) dan
+pernyataan berikut, dengan `nama_tabel` diganti:
+
+```sql
+ALTER TABLE nama_tabel ENABLE ROW LEVEL SECURITY;
+ALTER TABLE nama_tabel FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant_isolation ON nama_tabel
+    USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::bigint)
+    WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::bigint);
+GRANT SELECT, INSERT, UPDATE, DELETE ON nama_tabel TO empatra_app;
+GRANT USAGE, SELECT ON SEQUENCE nama_tabel_id_seq TO empatra_app;
+```
+
+`NULLIF` wajib: koneksi yang dipakai ulang melaporkan nilai kosong, bukan `NULL`. Setiap tabel bisnis juga
+butuh test akses silang tenant di `tests/` (blueprint 10.1).
+
+## Tabel tanpa RLS
+
+`users`, `tenants`, `sessions`, `cache`, `jobs`, dan tabel platform lain tidak diberi RLS. Login mencari user
+sebelum tenant diketahui, dan session, cache, serta queue berjalan di luar scope tenant.
+
+## Batasan yang perlu diketahui
+
+- Superuser selalu melewati RLS, termasuk dengan `FORCE`. Lokal, `DATABASE_URL` memakai role `postgres`
+  (superuser), jadi RLS hanya berlaku di dalam `within_tenant`. Itu cukup untuk development.
+- **Syarat sebelum production:** aplikasi login ke database dengan role biasa (bukan superuser, tanpa
+  `BYPASSRLS`, bukan pemilik tabel bisnis) yang menjadi anggota `empatra_app`. Migrasi dijalankan oleh role
+  pemilik terpisah. Kalau role database tidak boleh membuat role, buat `empatra_app` (`NOLOGIN`) lebih dulu;
+  migrasinya akan melewatinya.
+- `within_tenant` yang bersarang memanggil `RESET ROLE` saat selesai, jadi jangan bersarangkan scope tenant
+  berbeda.
