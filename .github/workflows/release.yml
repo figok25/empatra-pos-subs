@@ -1,0 +1,93 @@
+name: Linux release build
+
+on:
+    workflow_dispatch:
+    push:
+        tags: ['v*']
+
+permissions:
+    contents: read
+
+jobs:
+    linux:
+        name: Linux x86_64 binary
+        # An older runner image links against an older glibc, so the binary also runs on older servers.
+        runs-on: ubuntu-22.04
+        services:
+            postgres:
+                image: postgres:18-alpine
+                env:
+                    POSTGRES_PASSWORD: password
+                    POSTGRES_DB: laravel
+                ports:
+                    - 5432:5432
+                options: >-
+                    --health-cmd "pg_isready -U postgres"
+                    --health-interval 5s
+                    --health-timeout 5s
+                    --health-retries 10
+        env:
+            CARGO_TERM_COLOR: always
+            CARGO_INCREMENTAL: 0
+            # Override .cargo/config.toml's shared local build-dir so the cache and the binary live in target/...
+            CARGO_BUILD_BUILD_DIR: '{workspace-root}/target'
+        steps:
+            - uses: actions/checkout@v7
+
+            - uses: dtolnay/rust-toolchain@stable
+
+            - uses: Swatinem/rust-cache@v2
+
+            - uses: actions/setup-node@v7
+              with:
+                  node-version: 24
+                  cache: npm
+
+            - name: Build frontend assets
+              run: |
+                  npm ci
+                  npm run build
+
+            - name: Build release binary
+              run: cargo build --release --locked
+
+            - name: Package
+              run: |
+                  mkdir -p dist/empatra-pos/resources
+                  cp target/release/empatra-pos dist/empatra-pos/
+                  cp -r public dist/empatra-pos/public
+                  cp -r resources/views dist/empatra-pos/resources/views
+                  cp -r storage dist/empatra-pos/storage
+
+            - name: Smoke test the packaged binary
+              env:
+                  APP_ENV: production
+                  APP_DEBUG: 'false'
+                  DATABASE_URL: postgres://postgres:password@127.0.0.1:5432/laravel
+              working-directory: dist/empatra-pos
+              run: |
+                  export APP_KEY="$(./empatra-pos key:generate --show | grep -o 'base64:[A-Za-z0-9+/=]*' | head -n 1)"
+                  test -n "$APP_KEY"
+                  ./empatra-pos migrate --force
+                  ./empatra-pos &
+                  server_pid=$!
+                  for _ in $(seq 1 30); do
+                      curl -fsS http://127.0.0.1:8000/up > /dev/null && break
+                      sleep 1
+                  done
+                  curl -fsS http://127.0.0.1:8000/up
+                  curl -fsS http://127.0.0.1:8000/login | grep -q 'auth/Login'
+                  kill "$server_pid"
+
+            - name: Create archive
+              run: |
+                  tar -czf empatra-pos-linux-x86_64.tar.gz -C dist empatra-pos
+                  sha256sum empatra-pos-linux-x86_64.tar.gz > empatra-pos-linux-x86_64.tar.gz.sha256
+
+            - uses: actions/upload-artifact@v4
+              with:
+                  name: empatra-pos-linux-x86_64
+                  path: |
+                      empatra-pos-linux-x86_64.tar.gz
+                      empatra-pos-linux-x86_64.tar.gz.sha256
+                  if-no-files-found: error
