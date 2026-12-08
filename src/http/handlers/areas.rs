@@ -1,11 +1,11 @@
-//! Placeholder pages for the three areas. They exist so access can be enforced and tested now; the real
-//! admin and cashier layouts replace them later in Phase 1.
+//! The three areas. The platform page is still a placeholder; the admin and cashier pages render inside their
+//! own layouts and grow with the modules of later phases.
 
 use laravel::auth::Authenticated;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 
-use crate::models::{AreaPolicy, User, current_tenant_id};
+use crate::models::{AreaPolicy, Tenant, User, current_tenant_id};
 
 pub async fn platform(user: Authenticated<User>) -> laravel::Result<Page> {
     user.authorize(AreaPolicy::platform, ()).await?;
@@ -16,17 +16,26 @@ pub async fn platform(user: Authenticated<User>) -> laravel::Result<Page> {
 pub async fn admin(user: Authenticated<User>) -> laravel::Result<Page> {
     user.authorize(AreaPolicy::admin_panel, ()).await?;
 
-    Ok(inertia::render(
-        "Dashboard",
-        props! { "name" => &user.name, "tenantId" => current_tenant_id() },
-    ))
+    tenant_page("admin/Dashboard", &user).await
 }
 
 pub async fn cashier(user: Authenticated<User>) -> laravel::Result<Page> {
     user.authorize(AreaPolicy::cashier_panel, ()).await?;
 
+    tenant_page("cashier/Home", &user).await
+}
+
+async fn tenant_page(component: &str, user: &User) -> laravel::Result<Page> {
+    let tenant_id = current_tenant_id().ok_or_else(|| laravel::Error::msg("there is no active tenant"))?;
+    let tenant = Tenant::find_or_fail(tenant_id).await?;
+
     Ok(inertia::render(
-        "Dashboard",
-        props! { "name" => &user.name, "tenantId" => current_tenant_id() },
+        component,
+        props! {
+            "name" => &user.name,
+            "role" => user.role,
+            "tenant" => &tenant.name,
+            "tenantId" => tenant.id,
+        },
     ))
 }

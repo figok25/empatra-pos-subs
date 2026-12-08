@@ -1,0 +1,54 @@
+import { Link, usePage } from '@inertiajs/react';
+import type { ReactNode } from 'react';
+import LogoutButton from '../components/LogoutButton';
+
+interface Props {
+    tenant: string;
+    name: string;
+    children: ReactNode;
+}
+
+const menu = [
+    { label: 'Dashboard', href: '/admin' },
+    { label: 'Kasir', href: '/kasir' },
+];
+
+export default function AdminLayout({ tenant, name, children }: Props) {
+    const { url } = usePage();
+
+    return (
+        <div className="flex min-h-screen flex-col bg-zinc-50 text-zinc-800 md:flex-row">
+            <aside className="border-b border-zinc-200 bg-white md:w-56 md:border-r md:border-b-0">
+                <div className="px-4 py-3 text-base font-semibold">Empatra POS</div>
+                <nav className="flex gap-1 overflow-x-auto px-2 pb-2 md:flex-col md:pb-0">
+                    {menu.map((item) => (
+                        <Link
+                            key={item.href}
+                            href={item.href}
+                            className={`rounded-md px-3 py-2 text-sm whitespace-nowrap ${
+                                url === item.href ? 'bg-zinc-900 text-white' : 'hover:bg-zinc-100'
+                            }`}
+                        >
+                            {item.label}
+                        </Link>
+                    ))}
+                </nav>
+            </aside>
+
+            <div className="flex min-w-0 flex-1 flex-col">
+                <header className="flex items-center justify-between gap-4 border-b border-zinc-200 bg-white px-4 py-3">
+                    <div className="min-w-0">
+                        <div className="truncate text-sm font-semibold">{tenant}</div>
+                        <div className="text-xs text-zinc-500">Admin Panel</div>
+                    </div>
+                    <div className="flex items-center gap-3">
+                        <span className="hidden text-sm sm:inline">{name}</span>
+                        <LogoutButton />
+                    </div>
+                </header>
+
+                <main className="flex-1 p-4 md:p-6">{children}</main>
+            </div>
+        </div>
+    );
+}
