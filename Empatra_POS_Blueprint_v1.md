@@ -220,6 +220,11 @@ menyembunyikan menu saja bukan pengamanan.
   Laporan                             Platform saja             Ya      Tidak
   User kasir                                  Tidak             Ya      Tidak
 
+Implementasi akses per area (Phase 1): `/platform` hanya Super Admin, `/admin` hanya Admin Tenant,
+`/kasir` untuk Kasir dan Admin Tenant (Admin boleh menjual sesuai matriks). `/dashboard` hanya mengarahkan
+user ke area sesuai role-nya. Super Admin tidak masuk ke area tenant; akses dukungan teknis tetap lewat
+mekanisme impersonation (3.1) yang belum dibuat. Aturan ada di `AreaPolicy` (`src/models/user.rs`).
+
 ------------------------------------------------------------------------
 
 ## 4. Struktur Navigasi Aplikasi Tenant

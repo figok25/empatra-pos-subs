@@ -1,4 +1,4 @@
-use laravel::auth::{Authenticatable, RememberToken};
+use laravel::auth::{Authenticatable, RememberToken, policy};
 use laravel::hash::PasswordHash;
 use laravel::model::{Faker, IntoCreate, create, factory, model};
 use laravel::prelude::*;
@@ -32,6 +32,26 @@ pub struct User {
     pub remember_token: Option<RememberToken>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
+}
+
+/// Which part of the application a user may enter. Hiding a menu is not protection, so every area route
+/// still calls `authorize` with one of these abilities.
+pub struct AreaPolicy;
+
+#[policy]
+impl AreaPolicy {
+    pub fn platform(user: &User) -> bool {
+        user.role == Role::SuperAdmin
+    }
+
+    pub fn admin_panel(user: &User) -> bool {
+        user.role == Role::TenantAdmin
+    }
+
+    /// Admins may also sell (blueprint 3.4: sales is "Ya" for both Admin Tenant and Kasir).
+    pub fn cashier_panel(user: &User) -> bool {
+        matches!(user.role, Role::TenantAdmin | Role::Cashier)
+    }
 }
 
 #[factory(User)]

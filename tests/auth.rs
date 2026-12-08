@@ -25,6 +25,11 @@ async fn users_can_log_in_and_reach_the_dashboard(app: Application) -> laravel::
     app.get("/dashboard")
         .with_cookies_from(&response)
         .await
+        .assert_redirect_to("/platform");
+
+    app.get("/platform")
+        .with_cookies_from(&response)
+        .await
         .assert_ok()
         .assert_inertia()
         .component("Dashboard")

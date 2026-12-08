@@ -1,9 +1,16 @@
 use laravel::auth::Authenticated;
-use laravel::inertia::{self, Page, props};
+use laravel::prelude::*;
 
-use crate::models::User;
+use crate::models::{Role, User};
 
+/// Sends each user to the area that belongs to their role.
 #[laravel::auth::page(home)]
-pub async fn show(user: Authenticated<User>) -> Page {
-    inertia::render("Dashboard", props! { "name" => &user.name })
+pub async fn show(user: Authenticated<User>) -> laravel::Result<Redirect> {
+    let area = match user.role {
+        Role::SuperAdmin => "/platform",
+        Role::TenantAdmin => "/admin",
+        Role::Cashier => "/kasir",
+    };
+
+    Ok(Redirect::to(area))
 }
