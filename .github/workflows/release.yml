@@ -73,13 +73,24 @@ jobs:
                   ./empatra-pos migrate --force
                   ./empatra-pos &
                   server_pid=$!
+                  trap 'kill "$server_pid" 2>/dev/null || true' EXIT
                   for _ in $(seq 1 30); do
                       curl -fsS http://127.0.0.1:8000/up > /dev/null && break
                       sleep 1
                   done
-                  curl -fsS http://127.0.0.1:8000/up
-                  curl -fsS http://127.0.0.1:8000/login | grep -q 'auth/Login'
-                  kill "$server_pid"
+                  curl -fsS http://127.0.0.1:8000/up > /dev/null
+                  curl -fsS http://127.0.0.1:8000/login -o /tmp/login.html
+                  echo "--- first 3000 bytes of /login ---"
+                  head -c 3000 /tmp/login.html
+                  echo
+                  # The page name may be escaped in the HTML, so only look for the word Login.
+                  grep -q 'Login' /tmp/login.html
+                  asset="$(grep -oE '/build/assets/[^"[:space:]]+\.js' /tmp/login.html | head -n 1 || true)"
+                  if [ -n "$asset" ] && curl -fsS "http://127.0.0.1:8000$asset" -o /dev/null; then
+                      echo "Static asset served: $asset"
+                  else
+                      echo "::warning::Could not fetch a built asset from the packaged public/ directory"
+                  fi
 
             - name: Create archive
               run: |
