@@ -3,6 +3,7 @@ use laravel::http::middleware::PreventRequestForgery;
 use laravel::prelude::*;
 
 use crate::http::handlers::{areas, auth, dashboard, payment_proofs, welcome};
+use crate::http::middleware::resolve_tenant;
 
 pub fn routes(route: &mut Router) {
     route.get("/", welcome::show);
@@ -15,11 +16,14 @@ pub fn routes(route: &mut Router) {
     route.middleware(Authenticate).group(|route| {
         route.get("/dashboard", dashboard::show);
         route.get("/platform", areas::platform);
-        route.get("/admin", areas::admin);
-        route.get("/kasir", areas::cashier);
         route.post("/logout", auth::logout);
         route.post("/payment-proofs", payment_proofs::store);
         route.get("/payment-proofs/{name}", payment_proofs::show);
+
+        route.middleware(resolve_tenant).group(|route| {
+            route.get("/admin", areas::admin);
+            route.get("/kasir", areas::cashier);
+        });
     });
 
     route

@@ -20,6 +20,19 @@ pub struct Tenant {
     pub updated_at: Timestamp,
 }
 
+/// The context key that holds the active tenant's id. Queued jobs inherit it from the code that dispatched them.
+const CONTEXT_KEY: &str = "tenant_id";
+
+/// The active tenant for this request or job, or `None` for platform work. It is only ever set by
+/// `resolve_tenant` from the signed-in user, never from anything the client sends.
+pub fn current_tenant_id() -> Option<u64> {
+    laravel::context::get(CONTEXT_KEY)
+}
+
+pub(crate) fn set_current_tenant_id(tenant_id: u64) {
+    laravel::context::add(CONTEXT_KEY, tenant_id);
+}
+
 #[factory(Tenant)]
 pub struct TenantFactory;
 

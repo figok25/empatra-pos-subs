@@ -1,5 +1,6 @@
 mod tenant;
 mod user;
 
-pub use tenant::{Tenant, TenantFactory, TenantStatus};
+pub(crate) use tenant::set_current_tenant_id;
+pub use tenant::{Tenant, TenantFactory, TenantStatus, current_tenant_id};
 pub use user::{AreaPolicy, Role, User, UserFactory};
