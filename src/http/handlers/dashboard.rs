@@ -14,3 +14,8 @@ pub async fn show(user: Authenticated<User>) -> laravel::Result<Redirect> {
 
     Ok(Redirect::to(area))
 }
+
+/// The site root has no page of its own: everyone goes through the dashboard, which sends guests to login.
+pub async fn root() -> laravel::Result<Redirect> {
+    Ok(Redirect::to("/dashboard"))
+}

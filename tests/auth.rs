@@ -7,6 +7,11 @@ async fn guests_are_redirected_from_the_dashboard_to_login(app: Application) {
 }
 
 #[laravel::test]
+async fn the_site_root_leads_to_the_dashboard(app: Application) {
+    app.get("/").await.assert_redirect_to("/dashboard");
+}
+
+#[laravel::test]
 async fn the_login_page_renders_for_guests(app: Application) {
     app.get("/login").await.assert_inertia().component("auth/Login");
 }

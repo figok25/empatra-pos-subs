@@ -1,6 +1,6 @@
 # Laporan Phase 0 — Validasi Framework
 
-Status: **selesai** (8 Desember 2026). Dokumen ini adalah ringkasan untuk sesi pengerjaan berikutnya.
+Status: **selesai** (8 Desember 2026). Kelanjutannya ada di `docs/phase-1-report.md`; bagian "Peta berkas" di sini sudah usang. Dokumen ini adalah ringkasan untuk sesi pengerjaan berikutnya.
 Sumber acuan tetap `Empatra_POS_Blueprint_v1.md`, `AGENTS.md`, dan skill di `.agents/skills/`.
 Kalau ada konflik, bagian "Keputusan" di bawah mengalahkan blueprint v1.
 

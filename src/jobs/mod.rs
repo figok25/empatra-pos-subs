@@ -1,3 +1,1 @@
-mod queue_probe;
-
-pub use queue_probe::QueueProbe;
+//! Queued jobs. Add one module per job and re-export it here.

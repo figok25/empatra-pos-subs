@@ -52,9 +52,7 @@ platform, login database aplikasi di production juga butuh hak `INSERT` pada `au
 
 - Superuser selalu melewati RLS, termasuk dengan `FORCE`. Lokal, `DATABASE_URL` memakai role `postgres`
   (superuser), jadi RLS hanya berlaku di dalam `within_tenant`. Itu cukup untuk development.
-- **Syarat sebelum production:** aplikasi login ke database dengan role biasa (bukan superuser, tanpa
-  `BYPASSRLS`, bukan pemilik tabel bisnis) yang menjadi anggota `empatra_app`. Migrasi dijalankan oleh role
-  pemilik terpisah. Kalau role database tidak boleh membuat role, buat `empatra_app` (`NOLOGIN`) lebih dulu;
-  migrasinya akan melewatinya.
+- **Syarat sebelum production:** aplikasi login sebagai role biasa, bukan superuser. Tata letak role dan
+  perintah penyiapannya ada di `docs/database-production.md`.
 - `within_tenant` yang bersarang memanggil `RESET ROLE` saat selesai, jadi jangan bersarangkan scope tenant
   berbeda.

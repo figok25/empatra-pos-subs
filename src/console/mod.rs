@@ -1,5 +1,4 @@
 mod inspire;
-mod queue_probe;
 
 use laravel::schedule::{self, Schedule};
 
