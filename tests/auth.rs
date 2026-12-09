@@ -32,7 +32,7 @@ async fn users_can_log_in_and_reach_the_dashboard(app: Application) -> laravel::
         .await
         .assert_ok()
         .assert_inertia()
-        .component("Dashboard")
+        .component("platform/Dashboard")
         .equals("name", user.name.as_str());
 
     Ok(())

@@ -1,5 +1,4 @@
-//! The three areas. The platform page is still a placeholder; the admin and cashier pages render inside their
-//! own layouts and grow with the modules of later phases.
+//! The three areas. The admin and cashier pages are placeholders that grow with the modules of later phases.
 
 use laravel::auth::Authenticated;
 use laravel::inertia::{self, Page, props};
@@ -10,7 +9,12 @@ use crate::models::{AreaPolicy, Tenant, User, current_tenant_id};
 pub async fn platform(user: Authenticated<User>) -> laravel::Result<Page> {
     user.authorize(AreaPolicy::platform, ()).await?;
 
-    Ok(inertia::render("Dashboard", props! { "name" => &user.name }))
+    let tenants = Tenant::query().latest(Tenant::created_at).get().await?;
+
+    Ok(inertia::render(
+        "platform/Dashboard",
+        props! { "name" => &user.name, "tenants" => tenants },
+    ))
 }
 
 pub async fn admin(user: Authenticated<User>) -> laravel::Result<Page> {

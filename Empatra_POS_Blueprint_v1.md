@@ -1323,17 +1323,17 @@ Checklist:
 
 ### Phase 1 --- Foundation
 
--   [ ] Project structure.
--   [ ] Database configuration.
--   [ ] Authentication.
--   [ ] Platform user.
--   [ ] Tenant.
--   [ ] Tenant resolver.
--   [ ] Tenant isolation.
--   [ ] Role dan permission.
--   [ ] Admin layout.
--   [ ] Kasir layout.
--   [ ] Audit log dasar.
+-   [x] Project structure.
+-   [x] Database configuration.
+-   [x] Authentication.
+-   [x] Platform user.
+-   [x] Tenant.
+-   [x] Tenant resolver.
+-   [x] Tenant isolation.
+-   [x] Role dan permission (akses per area; izin per modul menyusul bersama modulnya).
+-   [x] Admin layout.
+-   [x] Kasir layout.
+-   [x] Audit log dasar.
 
 **Output:** tenant dapat dibuat dan user dapat login ke ruang tenant
 yang benar.
