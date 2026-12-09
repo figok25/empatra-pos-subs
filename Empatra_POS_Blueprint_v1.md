@@ -855,7 +855,7 @@ Daftar ini adalah rancangan awal dan dapat disesuaikan saat desain ERD.
 -   `tenants`
 -   `tenant_settings`
 -   `plans`
--   `plan_features`
+-   `plan_features` (diganti kolom batas dan fitur di `plans`; lihat `docs/phase-2-report.md`)
 -   `subscriptions`
 -   `subscription_histories`
 -   `platform_invoices`
