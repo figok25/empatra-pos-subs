@@ -1,0 +1,48 @@
+use laravel::db;
+use laravel::model::model;
+use laravel::time::Timestamp;
+
+use crate::models::{User, current_tenant_id};
+
+/// One sensitive action. Rows are only ever appended: the app role may read its own tenant's rows and insert,
+/// never update or delete. A `tenant_id` of `None` marks a platform action.
+#[model]
+pub struct AuditLog {
+    pub id: u64,
+    pub tenant_id: Option<u64>,
+    pub actor_id: Option<u64>,
+    pub action: String,
+    pub subject_type: String,
+    pub subject_id: u64,
+    pub details: serde_json::Value,
+    pub created_at: Timestamp,
+}
+
+impl AuditLog {
+    /// Appends an entry for the active tenant, or a platform entry when there is none. Call it inside the
+    /// transaction that makes the change, so the two succeed or fail together.
+    ///
+    /// This inserts without `RETURNING`: a platform row is invisible to the tenant's read policy, so reading it
+    /// back in the same statement would be refused. The insert policy lets a scope write only its own tenant's
+    /// rows, or platform rows.
+    pub async fn record(
+        actor: &User,
+        action: &str,
+        subject_type: &str,
+        subject_id: u64,
+        details: serde_json::Value,
+    ) -> laravel::Result<()> {
+        let tenant_id = current_tenant_id().map(|id| id as i64);
+        let actor_id = actor.id as i64;
+        let subject_id = subject_id as i64;
+
+        db::query!(
+            "INSERT INTO audit_logs (tenant_id, actor_id, action, subject_type, subject_id, details)
+            VALUES ({tenant_id}, {actor_id}, {action}, {subject_type}, {subject_id}, {details})"
+        )
+        .insert()
+        .await?;
+
+        Ok(())
+    }
+}

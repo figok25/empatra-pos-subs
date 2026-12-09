@@ -861,7 +861,6 @@ Daftar ini adalah rancangan awal dan dapat disesuaikan saat desain ERD.
 -   `platform_invoices`
 -   `platform_payments`
 -   `platform_payment_proofs`
--   `platform_audit_logs`
 
 **Tenant & Access:**
 
@@ -917,7 +916,8 @@ Daftar ini adalah rancangan awal dan dapat disesuaikan saat desain ERD.
 
 -   `attachments`
 -   `activity_logs`
--   `audit_logs`
+-   `audit_logs` (satu tabel untuk tenant dan platform; `tenant_id` kosong berarti tindakan
+    platform, menggantikan `platform_audit_logs`; lihat `docs/tenant-isolation.md`)
 -   `notifications`
 
 ### 6.3 Kolom Standar

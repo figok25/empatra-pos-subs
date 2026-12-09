@@ -39,6 +39,15 @@ butuh test akses silang tenant di `tests/` (blueprint 10.1).
 `users`, `tenants`, `sessions`, `cache`, `jobs`, dan tabel platform lain tidak diberi RLS. Login mencari user
 sebelum tenant diketahui, dan session, cache, serta queue berjalan di luar scope tenant.
 
+## Audit log
+
+`audit_logs` memakai satu tabel untuk tenant dan platform. `tenant_id` kosong berarti tindakan platform, yang
+tidak pernah terlihat dari scope tenant. Role `empatra_app` hanya boleh `SELECT` (baris tenant sendiri) dan
+`INSERT`, tanpa `UPDATE` atau `DELETE`, sehingga jejak audit tidak bisa diubah oleh aplikasi. Policy insert hanya
+meloloskan baris tenant aktif atau baris platform, jadi satu tenant tidak bisa menulis jejak tenant lain. Catat tindakan
+sensitif dengan `AuditLog::record(...)` di dalam transaksi yang sama dengan perubahannya. Untuk tindakan
+platform, login database aplikasi di production juga butuh hak `INSERT` pada `audit_logs`.
+
 ## Batasan yang perlu diketahui
 
 - Superuser selalu melewati RLS, termasuk dengan `FORCE`. Lokal, `DATABASE_URL` memakai role `postgres`
