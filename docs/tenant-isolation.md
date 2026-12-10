@@ -36,7 +36,7 @@ butuh test akses silang tenant di `tests/` (blueprint 10.1).
 
 ## Tabel tanpa RLS
 
-`users`, `tenants`, `plans`, `subscriptions`, `sessions`, `cache`, `jobs`, dan tabel platform lain tidak diberi RLS. Login mencari user
+`users`, `tenants`, `plans`, `subscriptions`, `platform_settings`, `invoices`, `invoice_counters`, `sessions`, `cache`, `jobs`, dan tabel platform lain tidak diberi RLS. Login mencari user
 sebelum tenant diketahui, dan session, cache, serta queue berjalan di luar scope tenant.
 
 ## Audit log

@@ -2,7 +2,7 @@ use laravel::db::seeder;
 use laravel::numeric::Decimal;
 
 use crate::actions;
-use crate::models::{Plan, Tenant, User};
+use crate::models::{Plan, PlatformSetting, Tenant, User};
 
 /// Local development data. `db:seed` refuses to run in production without `--force`, and every account here
 /// uses the factory password, so never seed a shared environment.
@@ -29,6 +29,8 @@ pub async fn database() -> laravel::Result<()> {
         .name("Demo Cashier")
         .email("cashier@demo.empatra.test")
         .await?;
+
+    PlatformSetting::factory().create().await?;
 
     // Starting points for the plan prices and limits; the Super Admin edits them in the platform area.
     Plan::factory()

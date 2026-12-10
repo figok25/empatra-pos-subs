@@ -11,9 +11,10 @@ bagian 7. Titik mulai dan daftar patch ada di `docs/phase-1-report.md` bagian 5.
 | 1 | Tabel `plans` dan manajemen paket oleh Super Admin (daftar, tambah, ubah, arsip) | migrasi `create_plans_table`; `src/models/plan.rs`; `src/http/handlers/plans.rs`; `pages/platform/plans/`; `tests/plans.rs` |
 | 2 | Tabel `subscriptions` dengan snapshot paket, trial saat tenant dibuat, kolom langganan di daftar tenant; harga paket menjadi `Decimal` | migrasi `create_subscriptions_table`; `src/models/subscription.rs`; `src/actions/start_trial.rs`; `src/http/handlers/tenants.rs`; `tests/subscriptions.rs`, `tests/tenant_creation.rs` |
 | 3 | Middleware subscription: tenant `suspended` diblokir total, langganan berakhir menghentikan kasir setelah masa tenggang; banner langganan di panel admin | `src/http/middleware/subscription_check.rs`; `TenantAccess` di `src/models/subscription.rs`; `pages/tenant/Blocked.tsx`; `tests/subscription_access.rs` |
+| 4 | Pengaturan rekening platform dan invoice: nomor berurutan, snapshot, bulanan atau tahunan, pembatalan | migrasi `create_platform_settings_table`, `create_invoices_table`; `src/models/invoice.rs`, `platform_setting.rs`; `src/actions/issue_invoice.rs`; `handlers/invoices.rs`, `platform_settings.rs`; `tests/invoices.rs`, `platform_settings.rs` |
 
-Jumlah test setelah patch 3: 81 (72 setelah patch 2, ditambah 9 di `subscription_access.rs`). Test lama yang memakai `/kasir`
-sekarang memberi tenantnya subscription lewat `Subscription::factory()`.
+Jumlah test setelah patch 4: 99 (81 setelah patch 3, ditambah 6 di `platform_settings.rs` dan 12 di `invoices.rs`). Test lama
+yang memakai `/kasir` memberi tenantnya subscription lewat `Subscription::factory()`.
 
 Setelah patch 2, database lokal harus dibuat ulang karena migrasi `create_plans_table` diubah sebelum dirilis:
 `laravel migrate:fresh --seed`.
@@ -67,6 +68,24 @@ Setelah patch 2, database lokal harus dibuat ulang karena migrasi `create_plans_
   langganan berakhir) yang dirender sebagai halaman `tenant/Blocked`, atau JSON untuk klien API. Rute operasional
   baru di Phase 3 dan seterusnya wajib masuk grup `Needs::Operations`.
 
+- **D19 Invoice:** bulanan atau tahunan; invoice tahunan menagih 10 kali harga bulanan paket (konstanta
+  `YEARLY_MONTHS_CHARGED`) untuk 12 bulan. Jatuh tempo 7 hari setelah terbit (konstanta `DUE_DAYS`, usulan awal).
+  Status `unpaid`, `paid`, `expired`, `voided`; `draft` dan `partially_paid` dari blueprint 5.5 tidak dipakai karena
+  invoice langsung terbit dan pembayaran dicatat utuh. Invoice tidak dihapus: hanya yang `unpaid` bisa dibatalkan, dan
+  yang `paid` tidak bisa.
+- **D20 Nomor invoice** `INV-2026-000123`, urut per tahun tanpa celah. Penghitung ada di tabel `invoice_counters`; nomor
+  diambil dengan upsert yang mengunci baris tahun itu sampai transaksi selesai, jadi dua request tidak mendapat nomor
+  sama dan invoice yang gagal melepas nomornya (ada test). Tahun baru mulai dari `000001`.
+- **D21 Rekening tujuan transfer** disimpan di `platform_settings` (satu baris, dijaga indeks unik) dan diubah Super
+  Admin di `/platform/settings`. Invoice menyalin rekening saat terbit. Invoice tidak bisa dibuat sebelum rekening
+  diisi (422; halaman buat invoice juga memperingatkan). Audit mencatat nama kolom yang berubah, bukan nilainya.
+- **D22 Revisi rencana `attachments`:** bukti transfer adalah data platform yang harus bisa dibaca Super Admin.
+  Tabel tenant ber-RLS tidak terbaca dari scope platform (role runtime tanpa tenant aktif melihat nol baris), jadi
+  bukti transfer akan disimpan di tabel platform `platform_payments` (patch 5) dengan berkas di
+  `billing-proofs/{tenant_id}/...` pada disk privat. Tabel `attachments` generik dengan RLS ditunda sampai fitur
+  tenant yang butuh lampiran (Phase 3 dan 4, misalnya bukti pengeluaran). Spike `payment_proofs` dihapus saat unggah
+  bukti yang sebenarnya dibuat.
+
 ## 3. Catatan teknis
 
 - `plans` adalah tabel platform: tanpa `tenant_id` dan tanpa RLS (lihat `docs/tenant-isolation.md`).
@@ -84,12 +103,16 @@ Setelah patch 2, database lokal harus dibuat ulang karena migrasi `create_plans_
    `/platform`.
 2. Pemblokiran hanya berlaku untuk request HTTP. Job antrean milik tenant yang ditangguhkan atau berakhir belum
    dihentikan; putuskan bersama job nyata pertama (Phase 1 sisa pekerjaan nomor 1).
-3. Belum ada UI untuk menangguhkan tenant (patch 6); uji manual lewat SQL.
-4. Pembacaan `subscriptions` oleh role `empatra_runtime` di production (tabel platform tanpa RLS) belum diuji dengan
+3. Belum ada UI untuk menangguhkan tenant (patch 7); uji manual lewat SQL.
+4. Halaman Pengaturan, Invoice, dan Buat invoice belum diuji di browser (form JSON, pilihan tenant dan paket, batal).
+5. Pembacaan `subscriptions` oleh role `empatra_runtime` di production (tabel platform tanpa RLS) belum diuji dengan
    aplikasi; masuk uji asap staging bersama middleware subscription.
 
 ## 5. Patch berikutnya
 
-4. `attachments` menggantikan `payment_proofs`, lalu invoice platform dan unggah bukti pembayaran.
-5. Verifikasi manual oleh Super Admin dan job expiry yang menandai subscription `expired`.
-6. Dashboard Super Admin dan manajemen tenant.
+5. Sisi tenant: halaman tagihan untuk admin tenant (invoice miliknya dan rekening tujuan), unggah bukti transfer ke
+   `platform_payments` (status `submitted`), penghapusan spike `payment_proofs`, dan test akses silang tenant.
+6. Verifikasi oleh Super Admin (setujui atau tolak dengan alasan) yang menandai invoice `paid` dan mengaktifkan atau
+   memperpanjang subscription dalam satu transaksi, serta job expiry untuk invoice dan subscription (job nyata pertama,
+   sekaligus uji worker dengan `tenant_id`).
+7. Dashboard Super Admin dan manajemen tenant (tangguhkan, beri trial, status langganan dari `TenantAccess`).

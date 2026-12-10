@@ -859,9 +859,10 @@ Daftar ini adalah rancangan awal dan dapat disesuaikan saat desain ERD.
 -   `subscriptions`
 -   `subscription_histories` (tidak dibuat: riwayat adalah baris `subscriptions` dan `audit_logs`; lihat
     `docs/phase-2-report.md`)
--   `platform_invoices`
+-   `platform_invoices` (dibuat sebagai `invoices`, ditambah `invoice_counters` dan `platform_settings`; lihat
+    `docs/phase-2-report.md`)
 -   `platform_payments`
--   `platform_payment_proofs`
+-   `platform_payment_proofs` (digabung ke `platform_payments`; lihat `docs/phase-2-report.md` D22)
 
 **Tenant & Access:**
 

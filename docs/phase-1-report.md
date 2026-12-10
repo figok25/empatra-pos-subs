@@ -60,8 +60,8 @@ Akun seed lokal (`laravel migrate:fresh --seed`, password `password`): `superadm
 3. Tes kontensi row locking dengan dua koneksi (blueprint 11.3) dan penanganan uang dengan `Decimal`
    (blueprint melarang float): keduanya untuk Phase 3 dan 4.
 4. ~~Tenant berstatus `suspended` belum menghalangi akses~~ Selesai di Phase 2 patch 3 (`docs/phase-2-report.md` D18).
-5. `src/http/handlers/payment_proofs.rs` (spike upload privat) tetap ada sampai desain `attachments` dibuat di
-   Phase 2, lalu diganti. Test akses silang tenant wajib untuk setiap tabel bisnis baru.
+5. `src/http/handlers/payment_proofs.rs` (spike upload privat) tetap ada sampai unggah bukti transfer yang sebenarnya
+   dibuat (Phase 2 patch 5; `attachments` generik ditunda, lihat `docs/phase-2-report.md` D22). Test akses silang tenant wajib untuk setiap tabel bisnis baru.
 6. Alur undangan dan reset password untuk admin tenant, impersonation Super Admin, dan rate limit pembuatan tenant.
 7. Naikkan `actions/upload-artifact@v4` di workflow rilis (Node 20 usang); strip simbol biner rilis bila perlu.
 

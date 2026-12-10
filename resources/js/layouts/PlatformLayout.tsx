@@ -10,6 +10,8 @@ interface Props {
 const menu = [
     { label: 'Tenant', href: '/platform' },
     { label: 'Paket', href: '/platform/plans' },
+    { label: 'Invoice', href: '/platform/invoices' },
+    { label: 'Pengaturan', href: '/platform/settings' },
 ];
 
 export default function PlatformLayout({ name, children }: Props) {

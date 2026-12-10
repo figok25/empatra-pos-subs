@@ -1,4 +1,5 @@
 import { Link } from '@inertiajs/react';
+import { formatRupiah } from '../../../lib/money';
 import PlatformLayout from '../../../layouts/PlatformLayout';
 import type { Plan } from '../../../types/plan';
 
@@ -7,8 +8,6 @@ interface Props {
     status?: string | null;
     plans: Plan[];
 }
-
-const rupiah = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 });
 
 const limit = (value: number | null) => (value === null ? 'Tak terbatas' : value.toLocaleString('id-ID'));
 
@@ -61,7 +60,7 @@ export default function Index({ name, status, plans }: Props) {
                                         <div className="font-medium">{plan.name}</div>
                                         <div className="text-xs text-zinc-500">{plan.slug}</div>
                                     </td>
-                                    <td className="px-3 py-2 whitespace-nowrap">{rupiah.format(Number(plan.price))}</td>
+                                    <td className="px-3 py-2 whitespace-nowrap">{formatRupiah(plan.price)}</td>
                                     <td className="px-3 py-2">{limit(plan.max_outlets)}</td>
                                     <td className="px-3 py-2">{limit(plan.max_users)}</td>
                                     <td className="px-3 py-2">{limit(plan.max_products)}</td>
