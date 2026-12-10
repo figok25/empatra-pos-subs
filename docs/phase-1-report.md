@@ -60,8 +60,8 @@ Akun seed lokal (`laravel migrate:fresh --seed`, password `password`): `superadm
 3. Tes kontensi row locking dengan dua koneksi (blueprint 11.3) dan penanganan uang dengan `Decimal`
    (blueprint melarang float): keduanya untuk Phase 3 dan 4.
 4. ~~Tenant berstatus `suspended` belum menghalangi akses~~ Selesai di Phase 2 patch 3 (`docs/phase-2-report.md` D18).
-5. `src/http/handlers/payment_proofs.rs` (spike upload privat) tetap ada sampai unggah bukti transfer yang sebenarnya
-   dibuat (Phase 2 patch 5; `attachments` generik ditunda, lihat `docs/phase-2-report.md` D22). Test akses silang tenant wajib untuk setiap tabel bisnis baru.
+5. ~~Spike `payment_proofs`~~ Diganti di Phase 2 patch 5 oleh unggah bukti transfer yang sebenarnya (`platform_payments`,
+   `docs/phase-2-report.md` D23); `attachments` generik ditunda (D22). Test akses silang tenant wajib untuk setiap tabel bisnis baru.
 6. Alur undangan dan reset password untuk admin tenant, impersonation Super Admin, dan rate limit pembuatan tenant.
 7. Naikkan `actions/upload-artifact@v4` di workflow rilis (Node 20 usang); strip simbol biner rilis bila perlu.
 
@@ -73,7 +73,7 @@ Acuan: blueprint bagian 5 (5.1 sampai 5.5) dan checklist Phase 2 di bagian 12. U
 2. Tabel `subscriptions`, trial 14 hari saat tenant dibuat (keputusan terbuka nomor 15 di blueprint),
    dan status tenant.
 3. Middleware subscription (blueprint 9.5 langkah 4): batasi akses sesuai status, termasuk tenant `suspended`.
-4. `attachments` menggantikan `payment_proofs`, lalu invoice platform dan unggah bukti pembayaran.
+4. ~~`attachments` menggantikan `payment_proofs`, lalu invoice dan unggah bukti~~ Direvisi: invoice (patch 4) dan unggah bukti ke `platform_payments` (patch 5), lihat `docs/phase-2-report.md` D22-D23.
 5. Verifikasi manual oleh Super Admin, expiry, dan grace period.
 6. Dashboard Super Admin dan manajemen tenant (daftar, detail, tangguhkan) di atas halaman `/platform`.
 

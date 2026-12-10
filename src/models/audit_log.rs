@@ -32,7 +32,38 @@ impl AuditLog {
         subject_id: u64,
         details: serde_json::Value,
     ) -> laravel::Result<()> {
-        let tenant_id = current_tenant_id().map(|id| id as i64);
+        Self::append(
+            current_tenant_id().map(|id| id as i64),
+            actor,
+            action,
+            subject_type,
+            subject_id,
+            details,
+        )
+        .await
+    }
+
+    /// Appends a platform entry even while a tenant is active. Use it when a tenant user changes a platform table,
+    /// such as submitting a payment: the runtime role has no tenant setting outside `within_tenant`, so only a
+    /// platform row (no `tenant_id`) passes the insert policy. Put the tenant's id in `details`.
+    pub async fn record_for_platform(
+        actor: &User,
+        action: &str,
+        subject_type: &str,
+        subject_id: u64,
+        details: serde_json::Value,
+    ) -> laravel::Result<()> {
+        Self::append(None, actor, action, subject_type, subject_id, details).await
+    }
+
+    async fn append(
+        tenant_id: Option<i64>,
+        actor: &User,
+        action: &str,
+        subject_type: &str,
+        subject_id: u64,
+        details: serde_json::Value,
+    ) -> laravel::Result<()> {
         let actor_id = actor.id as i64;
         let subject_id = subject_id as i64;
 

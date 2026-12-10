@@ -14,6 +14,7 @@ interface Props {
 const menu = [
     { label: 'Dashboard', href: '/admin' },
     { label: 'Kasir', href: '/kasir' },
+    { label: 'Tagihan', href: '/admin/billing' },
 ];
 
 export default function AdminLayout({ tenant, name, access, children }: Props) {
@@ -29,7 +30,9 @@ export default function AdminLayout({ tenant, name, access, children }: Props) {
                             key={item.href}
                             href={item.href}
                             className={`rounded-md px-3 py-2 text-sm whitespace-nowrap ${
-                                url === item.href ? 'bg-zinc-900 text-white' : 'hover:bg-zinc-100'
+                                url === item.href || (item.href !== '/admin' && url.startsWith(item.href))
+                                    ? 'bg-zinc-900 text-white'
+                                    : 'hover:bg-zinc-100'
                             }`}
                         >
                             {item.label}

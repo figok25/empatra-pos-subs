@@ -15,7 +15,7 @@ yang dicatat di bagian 5. Tidak ditemukan penghalang teknis.
 | Transaksi, rollback, constraint stok | Terbukti | `tests/db_transactions.rs` (4 test) |
 | Row locking (query `lock_for_update`) | Sebagian | Query berjalan. **Kontensi dua koneksi belum dites** |
 | Autentikasi dan session | Terbukti | `tests/auth.rs` (6 test) dan uji browser |
-| Upload file privat | Terbukti | `tests/payment_proofs.rs` (4 test) |
+| Upload file privat | Terbukti | `tests/payment_proofs.rs` (4 test; dihapus di Phase 2 patch 5, dibuktikan ulang di `tests/billing.rs`) |
 | Queue dan konteks tenant | Terbukti | `tests/queue_probe.rs` (4 test) dan uji worker sungguhan |
 | Build dan deploy Linux | Terbukti | Workflow "Linux release build" run #3 hijau, artifact diperiksa |
 | Inertia + React | Terbukti | Halaman Login dan Dashboard, `npm run build`, `types:check` |
@@ -168,7 +168,7 @@ Usulan pecahan patch kecil, satu fitur per patch:
 |---|---|---|
 | `src/http/handlers/auth.rs`, `dashboard.rs`, `src/routes/web.rs` | Login, logout, dashboard terlindungi | Dipakai dan dikembangkan |
 | `resources/js/pages/auth/Login.tsx`, `Dashboard.tsx` | Halaman Inertia | Dipakai dan dikembangkan |
-| `src/http/handlers/payment_proofs.rs` | Spike upload privat | Diganti desain `attachments` |
+| `src/http/handlers/payment_proofs.rs` | Spike upload privat | Dihapus di Phase 2 patch 5, diganti `platform_payments` |
 | `src/jobs/queue_probe.rs`, `src/console/queue_probe.rs` | Probe queue | Hapus |
 | `tests/auth.rs` | Test auth | Pertahankan |
 | `tests/db_transactions.rs` | Pola test transaksi dengan tabel probe | Pertahankan sebagai contoh |

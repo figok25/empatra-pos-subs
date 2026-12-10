@@ -1,4 +1,5 @@
 import { Link, router } from '@inertiajs/react';
+import { formatDate, invoiceStatusLabel, periodLabel } from '../../../lib/labels';
 import { formatRupiah } from '../../../lib/money';
 import PlatformLayout from '../../../layouts/PlatformLayout';
 import type { Invoice } from '../../../types/invoice';
@@ -9,10 +10,6 @@ interface Props {
     invoices: Invoice[];
     tenants: { id: number; name: string }[];
 }
-
-const statusLabel = { unpaid: 'Belum dibayar', paid: 'Lunas', expired: 'Kedaluwarsa', voided: 'Dibatalkan' };
-const periodLabel = { monthly: 'Bulanan', yearly: 'Tahunan' };
-const date = (value: string) => new Date(value).toLocaleDateString('id-ID');
 
 export default function Index({ name, status, invoices, tenants }: Props) {
     function voidInvoice(invoice: Invoice) {
@@ -66,8 +63,8 @@ export default function Index({ name, status, invoices, tenants }: Props) {
                                         {invoice.plan_name}, {periodLabel[invoice.period]}
                                     </td>
                                     <td className="px-3 py-2 whitespace-nowrap">{formatRupiah(invoice.amount)}</td>
-                                    <td className="px-3 py-2">{date(invoice.due_at)}</td>
-                                    <td className="px-3 py-2">{statusLabel[invoice.status]}</td>
+                                    <td className="px-3 py-2">{formatDate(invoice.due_at)}</td>
+                                    <td className="px-3 py-2">{invoiceStatusLabel[invoice.status]}</td>
                                     <td className="px-3 py-2 text-right">
                                         {invoice.status === 'unpaid' && (
                                             <button
