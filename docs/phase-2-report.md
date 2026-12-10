@@ -10,9 +10,10 @@ bagian 7. Titik mulai dan daftar patch ada di `docs/phase-1-report.md` bagian 5.
 |---|---|---|
 | 1 | Tabel `plans` dan manajemen paket oleh Super Admin (daftar, tambah, ubah, arsip) | migrasi `create_plans_table`; `src/models/plan.rs`; `src/http/handlers/plans.rs`; `pages/platform/plans/`; `tests/plans.rs` |
 | 2 | Tabel `subscriptions` dengan snapshot paket, trial saat tenant dibuat, kolom langganan di daftar tenant; harga paket menjadi `Decimal` | migrasi `create_subscriptions_table`; `src/models/subscription.rs`; `src/actions/start_trial.rs`; `src/http/handlers/tenants.rs`; `tests/subscriptions.rs`, `tests/tenant_creation.rs` |
+| 3 | Middleware subscription: tenant `suspended` diblokir total, langganan berakhir menghentikan kasir setelah masa tenggang; banner langganan di panel admin | `src/http/middleware/subscription_check.rs`; `TenantAccess` di `src/models/subscription.rs`; `pages/tenant/Blocked.tsx`; `tests/subscription_access.rs` |
 
-Jumlah test setelah patch 2: 72 (61 setelah patch 1, ditambah 1 di `plans.rs`, 5 di `subscriptions.rs`, dan 5 di
-`tenant_creation.rs`).
+Jumlah test setelah patch 3: 81 (72 setelah patch 2, ditambah 9 di `subscription_access.rs`). Test lama yang memakai `/kasir`
+sekarang memberi tenantnya subscription lewat `Subscription::factory()`.
 
 Setelah patch 2, database lokal harus dibuat ulang karena migrasi `create_plans_table` diubah sebelum dirilis:
 `laravel migrate:fresh --seed`.
@@ -53,8 +54,18 @@ Setelah patch 2, database lokal harus dibuat ulang karena migrasi `create_plans_
   secara default, dengan paket (default paket tengah) dan lama 1 sampai 90 hari (default 14). Tenant tanpa trial tidak punya
   subscription sampai Super Admin memberinya (halaman manajemen tenant, patch 6). Tenant tidak pernah memperpanjang
   trial sendiri.
-- **D16 Status subscription:** `trialing`, `active`, `expired`, `canceled`. Masa tenggang belum dimodelkan; kolom dan
-  aturannya masuk bersama expiry di patch 5, setelah angka grace period diputuskan (usulan: 7 hari).
+- **D16 Status subscription:** `trialing`, `active`, `expired`, `canceled`.
+- **D17 Akses tenant** dihitung oleh `TenantAccess::of` dari status tenant dan subscription terakhir (bukan `canceled`),
+  berdasarkan tanggal, bukan status, jadi akses berakhir tepat waktu walau job expiry (patch 5) belum jalan:
+  `Active` (periode berjalan), `Grace` (7 hari setelah `ends_at`, akses penuh), `Lapsed` (tanpa subscription atau tenggang
+  habis), `Suspended`. Masa tenggang 7 hari adalah konstanta `GRACE_DAYS` (usulan awal, belum angka final dari keputusan
+  terbuka 14). Subscription `canceled` tidak mendapat tenggang.
+- **D18 Pembatasan akses** lewat `check_subscription(Needs)` setelah `resolve_tenant`: `Needs::Billing` (`/admin`)
+  meloloskan semua tenant kecuali `Suspended`, supaya admin tetap bisa masuk melihat tagihan; `Needs::Operations`
+  (`/kasir`) hanya meloloskan `Active` dan `Grace`. Tenant `suspended` diblokir total, termasuk admin dan sesi yang
+  sudah berjalan, kecuali keluar (`/logout`). Pemblokiran berupa error `TenantBlocked` (403 untuk ditangguhkan, 402 untuk
+  langganan berakhir) yang dirender sebagai halaman `tenant/Blocked`, atau JSON untuk klien API. Rute operasional
+  baru di Phase 3 dan seterusnya wajib masuk grup `Needs::Operations`.
 
 ## 3. Catatan teknis
 
@@ -71,12 +82,14 @@ Setelah patch 2, database lokal harus dibuat ulang karena migrasi `create_plans_
 1. Form React mengirim JSON (angka sungguhan), sedangkan test memakai form teks. Coba di browser: tambah dan ubah paket
    (harga `Decimal` dari angka JSON), lalu buat tenant dengan trial dan tanpa trial, dan periksa kolom Langganan di
    `/platform`.
-2. Pembacaan `subscriptions` oleh role `empatra_runtime` di production (tabel platform tanpa RLS) belum diuji dengan
+2. Pemblokiran hanya berlaku untuk request HTTP. Job antrean milik tenant yang ditangguhkan atau berakhir belum
+   dihentikan; putuskan bersama job nyata pertama (Phase 1 sisa pekerjaan nomor 1).
+3. Belum ada UI untuk menangguhkan tenant (patch 6); uji manual lewat SQL.
+4. Pembacaan `subscriptions` oleh role `empatra_runtime` di production (tabel platform tanpa RLS) belum diuji dengan
    aplikasi; masuk uji asap staging bersama middleware subscription.
 
 ## 5. Patch berikutnya
 
-3. Middleware subscription, termasuk tenant `suspended`.
 4. `attachments` menggantikan `payment_proofs`, lalu invoice platform dan unggah bukti pembayaran.
-5. Verifikasi manual, expiry, dan grace period.
+5. Verifikasi manual oleh Super Admin dan job expiry yang menandai subscription `expired`.
 6. Dashboard Super Admin dan manajemen tenant.

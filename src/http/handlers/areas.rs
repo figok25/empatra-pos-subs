@@ -4,7 +4,7 @@ use laravel::auth::Authenticated;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 
-use crate::models::{AreaPolicy, Subscription, SubscriptionStatus, Tenant, User, current_tenant_id};
+use crate::models::{AreaPolicy, Subscription, SubscriptionStatus, Tenant, TenantAccess, User, current_tenant_id};
 
 pub async fn platform(user: Authenticated<User>) -> laravel::Result<Page> {
     user.authorize(AreaPolicy::platform, ()).await?;
@@ -36,6 +36,7 @@ pub async fn cashier(user: Authenticated<User>) -> laravel::Result<Page> {
 async fn tenant_page(component: &str, user: &User) -> laravel::Result<Page> {
     let tenant_id = current_tenant_id().ok_or_else(|| laravel::Error::msg("there is no active tenant"))?;
     let tenant = Tenant::find_or_fail(tenant_id).await?;
+    let access = TenantAccess::of(&tenant).await?;
 
     Ok(inertia::render(
         component,
@@ -44,6 +45,7 @@ async fn tenant_page(component: &str, user: &User) -> laravel::Result<Page> {
             "role" => user.role,
             "tenant" => &tenant.name,
             "tenantId" => tenant.id,
+            "access" => access,
         },
     ))
 }

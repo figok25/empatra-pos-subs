@@ -1,10 +1,18 @@
-use app::models::{Tenant, User};
+use app::models::{Subscription, Tenant, User};
 use laravel::testing::prelude::*;
 
 #[laravel::test]
 async fn each_user_gets_the_tenant_of_their_own_account(app: Application) -> laravel::Result<()> {
     let acme = Tenant::factory().create().await?;
+    Subscription::factory()
+        .for_(Subscription::tenant, &acme)
+        .create()
+        .await?;
     let globex = Tenant::factory().create().await?;
+    Subscription::factory()
+        .for_(Subscription::tenant, &globex)
+        .create()
+        .await?;
     let admin = User::factory().tenant_admin(&acme).create().await?;
     let cashier = User::factory().cashier(&globex).create().await?;
 

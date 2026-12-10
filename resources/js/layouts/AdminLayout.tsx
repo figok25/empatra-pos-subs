@@ -1,10 +1,13 @@
 import { Link, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 import LogoutButton from '../components/LogoutButton';
+import SubscriptionNotice from '../components/SubscriptionNotice';
+import type { Access } from '../types/access';
 
 interface Props {
     tenant: string;
     name: string;
+    access?: Access;
     children: ReactNode;
 }
 
@@ -13,7 +16,7 @@ const menu = [
     { label: 'Kasir', href: '/kasir' },
 ];
 
-export default function AdminLayout({ tenant, name, children }: Props) {
+export default function AdminLayout({ tenant, name, access, children }: Props) {
     const { url } = usePage();
 
     return (
@@ -47,7 +50,10 @@ export default function AdminLayout({ tenant, name, children }: Props) {
                     </div>
                 </header>
 
-                <main className="flex-1 p-4 md:p-6">{children}</main>
+                <main className="flex-1 p-4 md:p-6">
+                    {access && <SubscriptionNotice access={access} />}
+                    {children}
+                </main>
             </div>
         </div>
     );

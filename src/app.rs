@@ -1,7 +1,10 @@
 use laravel::foundation::ApplicationBuilder;
+use laravel::inertia::props;
+use laravel::prelude::*;
 use laravel::{Application, inertia, model};
+use serde_json::json;
 
-use crate::http::middleware::{HandleInertiaRequests, example_middleware};
+use crate::http::middleware::{HandleInertiaRequests, TenantBlocked, example_middleware};
 use crate::models::User;
 use crate::routes;
 
@@ -20,6 +23,24 @@ pub fn configure() -> ApplicationBuilder {
                 .api(routes::api::routes)
                 .channels(routes::channels::routes)
                 .health("/up");
+        })
+        .with_errors(|errors, _| {
+            errors.render(|error: &TenantBlocked, request, status| {
+                if request.wants_json() {
+                    return Some((status, Json(json!({ "message": error.to_string() }))).into_response());
+                }
+
+                let reason = match error {
+                    TenantBlocked::Suspended => "suspended",
+                    TenantBlocked::Lapsed => "lapsed",
+                };
+                let page = request.inertia()?.render(
+                    "tenant/Blocked",
+                    props! { "reason" => reason, "message" => error.to_string() },
+                );
+
+                Some((status, page).into_response())
+            });
         })
         .with_middleware(|middleware, _| {
             middleware.web(|web| {

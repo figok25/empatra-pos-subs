@@ -1,4 +1,4 @@
-use app::models::{Tenant, User};
+use app::models::{Subscription, Tenant, User};
 use laravel::testing::prelude::*;
 
 struct Users {
@@ -9,6 +9,10 @@ struct Users {
 
 async fn users() -> laravel::Result<Users> {
     let tenant = Tenant::factory().create().await?;
+    Subscription::factory()
+        .for_(Subscription::tenant, &tenant)
+        .create()
+        .await?;
 
     Ok(Users {
         super_admin: User::factory().create().await?,
