@@ -2,7 +2,7 @@ export interface Plan {
     id: number;
     name: string;
     slug: string;
-    price: number;
+    price: string;
     max_outlets: number | null;
     max_users: number | null;
     max_products: number | null;

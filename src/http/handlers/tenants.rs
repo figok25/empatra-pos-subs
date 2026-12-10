@@ -7,7 +7,8 @@ use laravel::prelude::*;
 use laravel::validation::ValidatesRequest;
 use serde_json::json;
 
-use crate::models::{AreaPolicy, AuditLog, Role, Tenant, TenantStatus, User};
+use crate::actions;
+use crate::models::{AreaPolicy, AuditLog, Plan, Role, Tenant, TenantStatus, User};
 
 #[laravel::input]
 pub struct StoreTenant {
@@ -30,6 +31,12 @@ pub struct StoreTenant {
     admin_email: String,
     #[validate(required, password, confirmed)]
     admin_password: Password,
+    #[serde(default)]
+    start_trial: bool,
+    #[validate(required_if_accepted(start_trial), exists(Plan::id, filter = Plan::is_active.eq(true)))]
+    trial_plan_id: Option<u64>,
+    #[validate(required_if_accepted(start_trial), min_value(1), max_value(90))]
+    trial_days: Option<i32>,
 }
 
 impl ValidatesRequest for StoreTenant {
@@ -42,13 +49,19 @@ impl ValidatesRequest for StoreTenant {
 pub async fn create(user: Authenticated<User>) -> laravel::Result<Page> {
     user.authorize(AreaPolicy::platform, ()).await?;
 
+    let plans = Plan::query()
+        .filter(Plan::is_active.eq(true))
+        .order_by(Plan::price.asc())
+        .get()
+        .await?;
+
     Ok(inertia::render(
         "platform/tenants/Create",
-        props! { "name" => &user.name },
+        props! { "name" => &user.name, "plans" => plans },
     ))
 }
 
-/// Creates a tenant and its first admin in one transaction, together with the audit entry.
+/// Creates a tenant and its first admin, and starts its trial when asked, in one transaction.
 pub async fn store(actor: Authenticated<User>, Valid(form): Valid<StoreTenant>) -> laravel::Result<Redirect> {
     db::transaction(async |_| {
         let tenant = create!(Tenant {
@@ -74,7 +87,15 @@ pub async fn store(actor: Authenticated<User>, Valid(form): Valid<StoreTenant>) 
             tenant.id,
             json!({ "name": tenant.name, "slug": tenant.slug, "admin_id": admin.id }),
         )
-        .await
+        .await?;
+
+        if let (true, Some(plan_id), Some(days)) = (form.start_trial, form.trial_plan_id, form.trial_days) {
+            let plan = Plan::find_or_fail(plan_id).await?;
+
+            actions::start_trial(&actor, &tenant, &plan, days).await?;
+        }
+
+        Ok(())
     })
     .await?;
 

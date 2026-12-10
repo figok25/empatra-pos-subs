@@ -1,12 +1,14 @@
 use laravel::db::seeder;
+use laravel::numeric::Decimal;
 
+use crate::actions;
 use crate::models::{Plan, Tenant, User};
 
 /// Local development data. `db:seed` refuses to run in production without `--force`, and every account here
 /// uses the factory password, so never seed a shared environment.
 #[seeder(default, without_events)]
 pub async fn database() -> laravel::Result<()> {
-    User::factory()
+    let super_admin = User::factory()
         .create()
         .name("Super Admin")
         .email("superadmin@empatra.test")
@@ -33,14 +35,14 @@ pub async fn database() -> laravel::Result<()> {
         .create()
         .name("Starter")
         .slug("starter")
-        .price(99000)
+        .price(Decimal::from(99000))
         .await?;
 
-    Plan::factory()
+    let business = Plan::factory()
         .create()
         .name("Bisnis")
         .slug("bisnis")
-        .price(249000)
+        .price(Decimal::from(249000))
         .max_outlets(3)
         .max_users(10)
         .max_products(5000)
@@ -48,12 +50,14 @@ pub async fn database() -> laravel::Result<()> {
         .has_export(true)
         .await?;
 
+    actions::start_trial(&super_admin, &tenant, &business, 14).await?;
+
     Plan::factory()
         .unlimited()
         .create()
         .name("Pro")
         .slug("pro")
-        .price(499000)
+        .price(Decimal::from(499000))
         .max_outlets(10)
         .max_users(30)
         .has_members(true)

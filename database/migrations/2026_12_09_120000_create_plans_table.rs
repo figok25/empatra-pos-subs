@@ -7,7 +7,7 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             table.id();
             table.string("name");
             table.string("slug").length(63).unique();
-            table.big_integer("price");
+            table.decimal("price", 14, 2);
             table.integer("max_outlets").nullable();
             table.integer("max_users").nullable();
             table.integer("max_products").nullable();

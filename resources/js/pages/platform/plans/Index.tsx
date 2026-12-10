@@ -61,7 +61,7 @@ export default function Index({ name, status, plans }: Props) {
                                         <div className="font-medium">{plan.name}</div>
                                         <div className="text-xs text-zinc-500">{plan.slug}</div>
                                     </td>
-                                    <td className="px-3 py-2 whitespace-nowrap">{rupiah.format(plan.price)}</td>
+                                    <td className="px-3 py-2 whitespace-nowrap">{rupiah.format(Number(plan.price))}</td>
                                     <td className="px-3 py-2">{limit(plan.max_outlets)}</td>
                                     <td className="px-3 py-2">{limit(plan.max_users)}</td>
                                     <td className="px-3 py-2">{limit(plan.max_products)}</td>

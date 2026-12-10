@@ -33,7 +33,7 @@ export default function PlanForm({ plan, submitLabel }: Props) {
     const form = useForm({
         name: plan?.name ?? '',
         slug: plan?.slug ?? '',
-        price: plan ? String(plan.price) : '',
+        price: plan ? String(Number(plan.price)) : '',
         max_outlets: limitText(plan?.max_outlets),
         max_users: limitText(plan?.max_users),
         max_products: limitText(plan?.max_products),

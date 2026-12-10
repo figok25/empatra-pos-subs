@@ -1,5 +1,6 @@
 import { Link } from '@inertiajs/react';
 import PlatformLayout from '../../layouts/PlatformLayout';
+import type { Subscription } from '../../types/subscription';
 
 interface Tenant {
     id: number;
@@ -13,11 +14,23 @@ interface Props {
     name: string;
     status?: string | null;
     tenants: Tenant[];
+    subscriptions: Subscription[];
 }
 
 const statusLabel = { active: 'Aktif', suspended: 'Ditangguhkan' };
+const subscriptionLabel = { trialing: 'Trial', active: 'Berlangganan', expired: 'Berakhir', canceled: 'Dibatalkan' };
 
-export default function Dashboard({ name, status, tenants }: Props) {
+function subscriptionText(subscription: Subscription | undefined) {
+    if (!subscription) {
+        return 'Belum berlangganan';
+    }
+
+    const until = new Date(subscription.ends_at).toLocaleDateString('id-ID');
+
+    return `${subscriptionLabel[subscription.status]} ${subscription.plan_name}, sampai ${until}`;
+}
+
+export default function Dashboard({ name, status, tenants, subscriptions }: Props) {
     return (
         <PlatformLayout name={name}>
             {status && (
@@ -46,6 +59,7 @@ export default function Dashboard({ name, status, tenants }: Props) {
                                 <th className="px-3 py-2 font-medium">Nama</th>
                                 <th className="px-3 py-2 font-medium">Kode</th>
                                 <th className="px-3 py-2 font-medium">Status</th>
+                                <th className="px-3 py-2 font-medium">Langganan</th>
                                 <th className="px-3 py-2 font-medium">Dibuat</th>
                             </tr>
                         </thead>
@@ -55,6 +69,9 @@ export default function Dashboard({ name, status, tenants }: Props) {
                                     <td className="px-3 py-2">{tenant.name}</td>
                                     <td className="px-3 py-2">{tenant.slug}</td>
                                     <td className="px-3 py-2">{statusLabel[tenant.status]}</td>
+                                    <td className="px-3 py-2">
+                                        {subscriptionText(subscriptions.find((item) => item.tenant_id === tenant.id))}
+                                    </td>
                                     <td className="px-3 py-2">
                                         {new Date(tenant.created_at).toLocaleDateString('id-ID')}
                                     </td>

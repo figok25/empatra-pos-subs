@@ -1,4 +1,5 @@
 use app::models::{AuditLog, Plan, Tenant, User};
+use laravel::numeric::Decimal;
 use laravel::testing::prelude::*;
 
 const NEW_PLAN: [(&str, &str); 9] = [
@@ -13,11 +14,27 @@ const NEW_PLAN: [(&str, &str); 9] = [
     ("is_active", "on"),
 ];
 
+fn logged_price(value: &serde_json::Value) -> Decimal {
+    value
+        .as_str()
+        .expect("a price is logged as text")
+        .parse()
+        .expect("a logged price is a number")
+}
+
 #[laravel::test]
 async fn the_super_admin_sees_plans_from_cheapest_to_priciest(app: Application) -> laravel::Result<()> {
     let super_admin = User::factory().create().await?;
-    Plan::factory().create().name("Pro").price(499000).await?;
-    Plan::factory().create().name("Starter").price(99000).await?;
+    Plan::factory()
+        .create()
+        .name("Pro")
+        .price(Decimal::from(499000))
+        .await?;
+    Plan::factory()
+        .create()
+        .name("Starter")
+        .price(Decimal::from(99000))
+        .await?;
 
     app.get("/platform/plans")
         .acting_as(&super_admin)
@@ -61,7 +78,7 @@ async fn creating_a_plan_stores_it_and_writes_an_audit_entry(app: Application) -
     assert_eq!(plans.len(), 1);
     assert_eq!(plans[0].name, "Bisnis");
     assert_eq!(plans[0].slug, "bisnis");
-    assert_eq!(plans[0].price, 249000);
+    assert_eq!(plans[0].price, Decimal::from(249000));
     assert_eq!(plans[0].max_outlets, Some(3));
     assert_eq!(plans[0].max_users, Some(10));
     assert!(plans[0].has_members);
@@ -75,7 +92,7 @@ async fn creating_a_plan_stores_it_and_writes_an_audit_entry(app: Application) -
     assert_eq!(entries[0].actor_id, Some(super_admin.id));
     assert_eq!(entries[0].tenant_id, None);
     assert_eq!(entries[0].subject_id, plans[0].id);
-    assert_eq!(entries[0].details["price"], 249000);
+    assert_eq!(logged_price(&entries[0].details["price"]), Decimal::from(249000));
 
     Ok(())
 }
@@ -107,7 +124,7 @@ async fn unticked_boxes_are_stored_as_false(app: Application) -> laravel::Result
         .assert_redirect_to("/platform/plans");
 
     let plan = Plan::query().first().await?.expect("the plan should exist");
-    assert_eq!(plan.price, 0);
+    assert_eq!(plan.price, Decimal::from(0));
     assert!(!plan.has_members);
     assert!(!plan.has_export);
     assert!(!plan.has_accounting_reports);
@@ -160,6 +177,19 @@ async fn a_negative_price_or_a_zero_limit_is_refused(app: Application) -> larave
 }
 
 #[laravel::test]
+async fn a_price_with_more_than_two_decimals_is_refused(app: Application) -> laravel::Result<()> {
+    let super_admin = User::factory().create().await?;
+
+    app.post("/platform/plans")
+        .acting_as(&super_admin)
+        .form([("name", "Baru"), ("slug", "baru"), ("price", "1000.123")])
+        .await
+        .assert_invalid(&["price"]);
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn the_super_admin_sees_the_edit_form_with_the_plan(app: Application) -> laravel::Result<()> {
     let super_admin = User::factory().create().await?;
     let plan = Plan::factory().create().name("Starter").await?;
@@ -179,7 +209,11 @@ async fn the_super_admin_sees_the_edit_form_with_the_plan(app: Application) -> l
 #[laravel::test]
 async fn updating_a_plan_changes_it_and_records_before_and_after(app: Application) -> laravel::Result<()> {
     let super_admin = User::factory().create().await?;
-    let plan = Plan::factory().create().name("Starter").price(99000).await?;
+    let plan = Plan::factory()
+        .create()
+        .name("Starter")
+        .price(Decimal::from(99000))
+        .await?;
 
     app.put(format!("/platform/plans/{}", plan.id))
         .acting_as(&super_admin)
@@ -196,7 +230,7 @@ async fn updating_a_plan_changes_it_and_records_before_and_after(app: Applicatio
 
     let plan = Plan::find_or_fail(plan.id).await?;
     assert_eq!(plan.name, "Starter Plus");
-    assert_eq!(plan.price, 129000);
+    assert_eq!(plan.price, Decimal::from(129000));
     assert_eq!(plan.max_outlets, Some(2));
     assert_eq!(plan.max_users, None);
     assert!(plan.has_export);
@@ -205,8 +239,14 @@ async fn updating_a_plan_changes_it_and_records_before_and_after(app: Applicatio
     assert_eq!(entries.len(), 1);
     assert_eq!(entries[0].action, "plan.updated");
     assert_eq!(entries[0].subject_id, plan.id);
-    assert_eq!(entries[0].details["before"]["price"], 99000);
-    assert_eq!(entries[0].details["after"]["price"], 129000);
+    assert_eq!(
+        logged_price(&entries[0].details["before"]["price"]),
+        Decimal::from(99000)
+    );
+    assert_eq!(
+        logged_price(&entries[0].details["after"]["price"]),
+        Decimal::from(129000)
+    );
 
     Ok(())
 }

@@ -4,16 +4,20 @@ use laravel::auth::Authenticated;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 
-use crate::models::{AreaPolicy, Tenant, User, current_tenant_id};
+use crate::models::{AreaPolicy, Subscription, SubscriptionStatus, Tenant, User, current_tenant_id};
 
 pub async fn platform(user: Authenticated<User>) -> laravel::Result<Page> {
     user.authorize(AreaPolicy::platform, ()).await?;
 
     let tenants = Tenant::query().latest(Tenant::created_at).get().await?;
+    let subscriptions = Subscription::query()
+        .filter(Subscription::status.is_in([SubscriptionStatus::Trialing, SubscriptionStatus::Active]))
+        .get()
+        .await?;
 
     Ok(inertia::render(
         "platform/Dashboard",
-        props! { "name" => &user.name, "tenants" => tenants },
+        props! { "name" => &user.name, "tenants" => tenants, "subscriptions" => subscriptions },
     ))
 }
 

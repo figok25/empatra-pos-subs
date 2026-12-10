@@ -1,4 +1,5 @@
-use app::models::{AuditLog, Role, Tenant, User};
+use app::models::{AuditLog, Plan, Role, Subscription, SubscriptionStatus, Tenant, User};
+use laravel::numeric::Decimal;
 use laravel::testing::prelude::*;
 
 const NEW_TENANT: [(&str, &str); 6] = [
@@ -145,4 +146,138 @@ async fn only_the_super_admin_can_create_tenants(app: Application) -> laravel::R
     assert_eq!(Tenant::query().get().await?.len(), 1);
 
     Ok(())
+}
+
+#[laravel::test]
+async fn a_tenant_can_start_with_a_trial_on_a_plan(app: Application) -> laravel::Result<()> {
+    let super_admin = User::factory().create().await?;
+    let plan = Plan::factory()
+        .create()
+        .name("Bisnis")
+        .price(Decimal::from(249000))
+        .max_outlets(3)
+        .has_export(true)
+        .await?;
+
+    app.post("/platform/tenants")
+        .acting_as(&super_admin)
+        .form(with_trial(&plan, "14"))
+        .await
+        .assert_redirect_to("/platform");
+
+    let tenant = Tenant::query()
+        .filter(Tenant::slug.eq("toko-maju"))
+        .first()
+        .await?
+        .expect("the tenant");
+    let subscriptions = Subscription::query()
+        .filter(Subscription::tenant_id.eq(tenant.id))
+        .get()
+        .await?;
+    assert_eq!(subscriptions.len(), 1);
+
+    let trial = &subscriptions[0];
+    assert_eq!(trial.status, SubscriptionStatus::Trialing);
+    assert_eq!(trial.plan_id, plan.id);
+    assert_eq!(trial.plan_name, "Bisnis");
+    assert_eq!(trial.price, Decimal::from(249000));
+    assert_eq!(trial.max_outlets, Some(3));
+    assert_eq!(trial.max_users, plan.max_users);
+    assert!(trial.has_export);
+    assert!(!trial.has_members);
+    assert_eq!(trial.ends_at, trial.starts_at.plus(14.days()));
+
+    let actions: Vec<String> = AuditLog::query()
+        .get()
+        .await?
+        .into_iter()
+        .map(|entry| entry.action)
+        .collect();
+    assert_eq!(actions, ["tenant.created", "subscription.trial_started"]);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_tenant_without_a_trial_has_no_subscription(app: Application) -> laravel::Result<()> {
+    let super_admin = User::factory().create().await?;
+
+    app.post("/platform/tenants")
+        .acting_as(&super_admin)
+        .form(NEW_TENANT)
+        .await
+        .assert_redirect_to("/platform");
+
+    assert_eq!(Subscription::query().get().await?.len(), 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_trial_needs_a_plan_and_a_sensible_length(app: Application) -> laravel::Result<()> {
+    let super_admin = User::factory().create().await?;
+    let plan = Plan::factory().create().await?;
+
+    app.post("/platform/tenants")
+        .acting_as(&super_admin)
+        .form([&NEW_TENANT[..], &[("start_trial", "on")]].concat())
+        .await
+        .assert_invalid(&["trial_plan_id", "trial_days"]);
+
+    for days in ["0", "91"] {
+        app.post("/platform/tenants")
+            .acting_as(&super_admin)
+            .form(with_trial(&plan, days))
+            .await
+            .assert_invalid(&["trial_days"]);
+    }
+
+    assert_eq!(Tenant::query().get().await?.len(), 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_trial_cannot_use_an_archived_plan(app: Application) -> laravel::Result<()> {
+    let super_admin = User::factory().create().await?;
+    let plan = Plan::factory().archived().create().await?;
+
+    app.post("/platform/tenants")
+        .acting_as(&super_admin)
+        .form(with_trial(&plan, "14"))
+        .await
+        .assert_invalid(&["trial_plan_id"]);
+
+    assert_eq!(Tenant::query().get().await?.len(), 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_new_tenant_form_offers_only_active_plans(app: Application) -> laravel::Result<()> {
+    let super_admin = User::factory().create().await?;
+    Plan::factory().create().name("Starter").await?;
+    Plan::factory().archived().create().name("Lama").await?;
+
+    app.get("/platform/tenants/create")
+        .acting_as(&super_admin)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .has_count("plans", 1)
+        .equals("plans.0.name", "Starter");
+
+    Ok(())
+}
+
+fn with_trial(plan: &Plan, days: &str) -> Vec<(String, String)> {
+    NEW_TENANT
+        .iter()
+        .map(|(key, value)| (key.to_string(), value.to_string()))
+        .chain([
+            ("start_trial".to_string(), "on".to_string()),
+            ("trial_plan_id".to_string(), plan.id.to_string()),
+            ("trial_days".to_string(), days.to_string()),
+        ])
+        .collect()
 }

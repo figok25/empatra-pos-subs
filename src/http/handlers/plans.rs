@@ -1,10 +1,10 @@
-//! Plan management for the Super Admin (blueprint 5.4). Plans are data the Super Admin edits, never hardcoded.
-//! A plan has no delete: it is archived with `is_active`, because subscriptions will refer to it.
+//! Plan management for the Super Admin. A plan is archived with `is_active`, never deleted.
 
 use laravel::auth::Authenticated;
 use laravel::db;
 use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
+use laravel::numeric::Decimal;
 use laravel::prelude::*;
 use laravel::validation::ValidatesRequest;
 use serde_json::json;
@@ -25,8 +25,8 @@ pub struct StorePlan {
         unique(Plan::slug)
     )]
     slug: String,
-    #[validate(required, min_value(0), max_value(100000000))]
-    price: i64,
+    #[validate(required, decimal(0, 2), min_value(0), max_value(100000000))]
+    price: Decimal,
     #[validate(min_value(1), max_value(100000))]
     max_outlets: Option<i32>,
     #[validate(min_value(1), max_value(100000))]
@@ -43,13 +43,12 @@ pub struct StorePlan {
     is_active: bool,
 }
 
-/// The slug is the plan's permanent code, so it is not part of this form.
 #[laravel::input(fills = Plan)]
 pub struct UpdatePlan {
     #[validate(required, max_length(255))]
     name: String,
-    #[validate(required, min_value(0), max_value(100000000))]
-    price: i64,
+    #[validate(required, decimal(0, 2), min_value(0), max_value(100000000))]
+    price: Decimal,
     #[validate(min_value(1), max_value(100000))]
     max_outlets: Option<i32>,
     #[validate(min_value(1), max_value(100000))]
@@ -119,8 +118,6 @@ pub async fn edit(user: Authenticated<User>, plan: Plan) -> laravel::Result<Page
     ))
 }
 
-/// Changes a plan. Subscriptions will keep a snapshot of the price and features they started with (blueprint
-/// 5.4), so editing a plan only affects subscriptions created afterwards.
 pub async fn update(
     actor: Authenticated<User>,
     mut plan: Plan,
@@ -154,7 +151,7 @@ fn summary(plan: &Plan) -> serde_json::Value {
     json!({
         "name": plan.name,
         "slug": plan.slug,
-        "price": plan.price,
+        "price": plan.price.with_scale(2),
         "max_outlets": plan.max_outlets,
         "max_users": plan.max_users,
         "max_products": plan.max_products,
