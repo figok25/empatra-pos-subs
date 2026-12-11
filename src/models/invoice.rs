@@ -31,8 +31,8 @@ impl BillingPeriod {
     }
 }
 
-/// A subscription invoice issued by the Super Admin (blueprint 5.5). It keeps the plan name, amount, and bank
-/// account as they were when it was issued.
+/// A subscription invoice issued by the Super Admin (blueprint 5.5). It keeps the plan's name, price, limits,
+/// features, and the bank account as they were when it was issued.
 #[model]
 pub struct Invoice {
     pub id: u64,
@@ -43,6 +43,13 @@ pub struct Invoice {
     pub period: BillingPeriod,
     pub plan_name: String,
     pub amount: Decimal,
+    pub monthly_price: Decimal,
+    pub max_outlets: Option<i32>,
+    pub max_users: Option<i32>,
+    pub max_products: Option<i32>,
+    pub has_members: bool,
+    pub has_export: bool,
+    pub has_accounting_reports: bool,
     pub bank_name: String,
     pub bank_account_number: String,
     pub bank_account_holder: String,
@@ -71,6 +78,13 @@ impl InvoiceFactory {
             period: BillingPeriod::Monthly,
             plan_name: "Starter",
             amount: Decimal::from(99000),
+            monthly_price: Decimal::from(99000),
+            max_outlets: 1,
+            max_users: 2,
+            max_products: 500,
+            has_members: false,
+            has_export: false,
+            has_accounting_reports: false,
             bank_name: "Bank Contoh",
             bank_account_number: "1234567890",
             bank_account_holder: "CV Empatra DigiTech",

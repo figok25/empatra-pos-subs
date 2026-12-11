@@ -2,7 +2,7 @@ use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::http::middleware::PreventRequestForgery;
 use laravel::prelude::*;
 
-use crate::http::handlers::{areas, auth, billing, dashboard, invoices, plans, platform_settings, tenants};
+use crate::http::handlers::{areas, auth, billing, dashboard, invoices, payments, plans, platform_settings, tenants};
 use crate::http::middleware::{Needs, check_subscription, resolve_tenant};
 
 pub fn routes(route: &mut Router) {
@@ -29,6 +29,11 @@ pub fn routes(route: &mut Router) {
         route.get("/platform/invoices/create", invoices::create);
         route.post("/platform/invoices", invoices::store);
         route.post("/platform/invoices/{invoice}/void", invoices::void);
+        route.get("/platform/payments", payments::index);
+        route.get("/platform/payments/{platform_payment}", payments::show);
+        route.get("/platform/payments/{platform_payment}/proof", payments::proof);
+        route.post("/platform/payments/{platform_payment}/approve", payments::approve);
+        route.post("/platform/payments/{platform_payment}/reject", payments::reject);
         route.post("/logout", auth::logout);
 
         route.middleware(resolve_tenant).group(|route| {

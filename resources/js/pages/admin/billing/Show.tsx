@@ -69,6 +69,9 @@ export default function Show({ name, tenant, status, access, invoice, payments, 
                                 <span className="text-zinc-500">{formatDate(payment.submitted_at)}</span>
                             </div>
                             {payment.note && <p className="mt-1 text-zinc-600">{payment.note}</p>}
+                            {payment.status === 'rejected' && payment.rejection_reason && (
+                                <p className="mt-1 text-red-700">Alasan penolakan: {payment.rejection_reason}</p>
+                            )}
                             <a
                                 href={`/admin/billing/payments/${payment.id}/proof`}
                                 target="_blank"

@@ -28,6 +28,9 @@ pub struct PlatformPayment {
     pub proof_mime: String,
     pub proof_size: i32,
     pub submitted_at: Timestamp,
+    pub reviewed_by: Option<u64>,
+    pub reviewed_at: Option<Timestamp>,
+    pub rejection_reason: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 
