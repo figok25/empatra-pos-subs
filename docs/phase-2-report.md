@@ -14,8 +14,9 @@ bagian 7. Titik mulai dan daftar patch ada di `docs/phase-1-report.md` bagian 5.
 | 4 | Pengaturan rekening platform dan invoice: nomor berurutan, snapshot, bulanan atau tahunan, pembatalan | migrasi `create_platform_settings_table`, `create_invoices_table`; `src/models/invoice.rs`, `platform_setting.rs`; `src/actions/issue_invoice.rs`; `handlers/invoices.rs`, `platform_settings.rs`; `tests/invoices.rs`, `platform_settings.rs` |
 | 5 | Sisi tenant: halaman tagihan admin tenant dan unggah bukti transfer; spike `payment_proofs` dihapus | migrasi `create_platform_payments_table`; `src/models/platform_payment.rs`; `src/actions/submit_payment.rs`; `handlers/billing.rs`; `pages/admin/billing/`; `tests/billing.rs` |
 | 6 | Verifikasi Super Admin: setujui atau tolak bukti transfer; menyetujui melunasi invoice dan memperpanjang subscription | migrasi `add_terms_to_invoices_table`, `add_review_to_platform_payments_table`; `src/actions/review_payment.rs`; `handlers/payments.rs`; `pages/platform/payments/`; `tests/payment_review.rs` |
+| 7 | Job expiry terjadwal: invoice lewat jatuh tempo dan subscription yang berakhir ditandai `expired` | `src/actions/expire_overdue.rs`; `src/jobs/expire_overdue.rs`; `src/console/`; `AuditLog::record_by_system`; `tests/expiry.rs` |
 
-Jumlah test setelah patch 6: 121 (108 setelah patch 5, ditambah 13 di `payment_review.rs`). Test lama yang memakai
+Jumlah test setelah patch 7: 129 (121 setelah patch 6, ditambah 8 di `expiry.rs`). Setelah patch 6: 121 (108 setelah patch 5, ditambah 13 di `payment_review.rs`). Test lama yang memakai
 `/kasir` memberi tenantnya subscription lewat `Subscription::factory()`.
 
 Patch 2 mengubah migrasi `create_plans_table` sebelum dirilis, sehingga database lokal yang lebih lama harus dibuat ulang
@@ -106,6 +107,13 @@ dengan `laravel migrate:fresh --seed`. Patch 6 hanya menambah migrasi baru dan m
   saat terbit, dan subscription baru dibangun dari invoice, bukan dari paket yang mungkin sudah diubah (ada test).
   Migrasi mengisi invoice lama dari paketnya (invoice tahunan: nominal dibagi 10).
 - **D27 Invoice yang bukti pembayarannya sedang menunggu** tidak bisa dibatalkan (409); tolak bukti dulu.
+- **D28 Job expiry** (`ExpireOverdue`, antrean `database`): dijadwalkan harian pukul 02:00 (zona waktu aplikasi) lewat
+  `schedule.job`, dan bisa dikirim manual dengan `laravel billing:expire` (memakai worker yang sama). Hanya merapikan
+  status: invoice `unpaid` yang lewat `due_at` menjadi `expired`, subscription `trialing` atau `active` yang lewat `ends_at`
+  menjadi `expired`. Invoice yang bukti pembayarannya masih menunggu verifikasi tidak di-expire. Akses tenant tetap
+  dihitung dari tanggal oleh `TenantAccess`, jadi telatnya job tidak memberi atau mencabut akses (ada test). Job aman
+  diulang (idempoten). Setiap perubahan dicatat sebagai entri audit sistem (`AuditLog::record_by_system`: tanpa
+  `actor_id` dan `tenant_id`; id tenant di `details`).
 - **D24 Audit untuk aksi tenant atas tabel platform:** role runtime tidak punya pengaturan tenant di luar `within_tenant`,
   sehingga baris audit ber-`tenant_id` ditolak kebijakan insert di production. Untuk aksi seperti `payment.submitted`
   dipakai `AuditLog::record_for_platform` (baris platform, id tenant di `details`). Lokal dan test berjalan sebagai
@@ -120,28 +128,26 @@ dengan `laravel migrate:fresh --seed`. Patch 6 hanya menambah migrasi baru dan m
   dua desimal; membandingkan teks `"99000"` dan `"99000.00"` pernah membuat update tanpa perubahan tetap tercatat.
 - `actions::start_trial` dipanggil di dalam transaksi pembuatan tenant dan akan dipakai lagi untuk memberi trial ke
   tenant yang sudah ada.
+- Produksi butuh dua proses berjalan: worker (`queue:work`) dan satu entri cron per menit yang menjalankan
+  `schedule:run`. Tanpa keduanya tidak ada yang di-expire, tetapi akses tenant tetap benar karena dihitung dari tanggal.
 
 ## 4. Belum terbukti
 
-1. Form React mengirim JSON (angka sungguhan), sedangkan test memakai form teks. Coba di browser: tambah dan ubah paket
-   (harga `Decimal` dari angka JSON), lalu buat tenant dengan trial dan tanpa trial, dan periksa kolom Langganan di
-   `/platform`.
-2. Pemblokiran hanya berlaku untuk request HTTP. Job antrean milik tenant yang ditangguhkan atau berakhir belum
-   dihentikan; putuskan bersama job nyata pertama (Phase 1 sisa pekerjaan nomor 1).
-3. Belum ada UI untuk menangguhkan tenant (patch 8); uji manual lewat SQL.
-4. Halaman Pengaturan, Invoice, dan Buat invoice belum diuji di browser (form JSON, pilihan tenant dan paket, batal).
-5. Halaman Pembayaran Super Admin (periksa, setujui, tolak dengan alasan) belum diuji di browser. Unggah berkas
-   tenant sudah terbukti di browser.
-6. Pesan error validasi dari framework masih berbahasa Inggris (misalnya "The proof field must be a file of type..."),
+Terbukti di browser: form paket, tenant (dengan dan tanpa trial), pengaturan, invoice, tagihan dan unggah bukti tenant,
+serta halaman Pembayaran Super Admin (periksa, tolak, setujui).
+
+1. Pemblokiran tenant hanya berlaku untuk request HTTP. Job antrean milik tenant yang ditangguhkan atau berakhir belum
+   dihentikan; putuskan bersama job tenant pertama (Phase 3).
+2. Belum ada UI untuk menangguhkan tenant (patch 8); uji manual lewat SQL.
+3. Jam penjadwalan (`schedule:run` pada pukul 02:00) belum diamati; job, perintah, dan worker database sungguhan sudah
+   diuji (lihat D28).
+4. Pesan error validasi dari framework masih berbahasa Inggris (misalnya "The proof field must be a file of type..."),
    padahal antarmukanya berbahasa Indonesia. Perlu patch kecil sendiri setelah memeriksa dukungan terjemahan framework.
-7. Disk `local` (`storage/app/private`) harus berada di penyimpanan yang tahan restart dan ikut backup di production,
+5. Disk `local` (`storage/app/private`) harus berada di penyimpanan yang tahan restart dan ikut backup di production,
    atau diganti disk S3; putuskan di runbook production.
-8. Pembacaan `subscriptions` oleh role `empatra_runtime` di production (tabel platform tanpa RLS) belum diuji dengan
-   aplikasi; masuk uji asap staging bersama middleware subscription.
+6. Pembacaan `subscriptions` dan tabel platform lain oleh role `empatra_runtime` di production (tanpa RLS) belum diuji
+   dengan aplikasi; masuk uji asap staging.
 
 ## 5. Patch berikutnya
 
-7. Job expiry: menandai invoice `unpaid` yang lewat jatuh tempo sebagai `expired` dan subscription yang lewat `ends_at`
-   sebagai `expired`, dijadwalkan lewat scheduler. Ini job tingkat platform (tabel platform, tanpa `tenant_id` aktif),
-   jadi bukan uji worker dengan `tenant_id`; uji itu menunggu job tenant pertama di Phase 3.
 8. Dashboard Super Admin dan manajemen tenant (tangguhkan, beri trial, status langganan dari `TenantAccess`).

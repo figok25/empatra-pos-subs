@@ -54,8 +54,9 @@ Akun seed lokal (`laravel migrate:fresh --seed`, password `password`): `superadm
 
 ## 4. Belum terbukti dan sisa pekerjaan
 
-1. Uji worker sungguhan dengan kunci `tenant_id` dan `within_tenant` (test memakai koneksi sync). Lakukan saat
-   job nyata pertama dibuat di Phase 2.
+1. Uji worker sungguhan dengan kunci `tenant_id` dan `within_tenant` (test memakai koneksi sync). Job nyata pertama
+   (Phase 2 patch 7, `ExpireOverdue`) adalah job platform tanpa tenant dan sudah diuji dengan worker database; uji dengan
+   `tenant_id` menunggu job tenant pertama di Phase 3.
 2. Tata letak role di `docs/database-production.md` baru diuji dengan skema tiruan, belum dengan aplikasi.
 3. Tes kontensi row locking dengan dua koneksi (blueprint 11.3) dan penanganan uang dengan `Decimal`
    (blueprint melarang float): keduanya untuk Phase 3 dan 4.

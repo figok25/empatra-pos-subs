@@ -34,7 +34,7 @@ impl AuditLog {
     ) -> laravel::Result<()> {
         Self::append(
             current_tenant_id().map(|id| id as i64),
-            actor,
+            Some(actor),
             action,
             subject_type,
             subject_id,
@@ -53,18 +53,28 @@ impl AuditLog {
         subject_id: u64,
         details: serde_json::Value,
     ) -> laravel::Result<()> {
-        Self::append(None, actor, action, subject_type, subject_id, details).await
+        Self::append(None, Some(actor), action, subject_type, subject_id, details).await
     }
 
-    async fn append(
-        tenant_id: Option<i64>,
-        actor: &User,
+    /// Appends a platform entry for something the system did on its own, such as a scheduled job. It has no actor.
+    pub async fn record_by_system(
         action: &str,
         subject_type: &str,
         subject_id: u64,
         details: serde_json::Value,
     ) -> laravel::Result<()> {
-        let actor_id = actor.id as i64;
+        Self::append(None, None, action, subject_type, subject_id, details).await
+    }
+
+    async fn append(
+        tenant_id: Option<i64>,
+        actor: Option<&User>,
+        action: &str,
+        subject_type: &str,
+        subject_id: u64,
+        details: serde_json::Value,
+    ) -> laravel::Result<()> {
+        let actor_id = actor.map(|actor| actor.id as i64);
         let subject_id = subject_id as i64;
 
         db::query!(
