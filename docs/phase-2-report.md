@@ -158,7 +158,44 @@ serta halaman Pembayaran Super Admin (periksa, tolak, setujui).
 6. Pembacaan `subscriptions` dan tabel platform lain oleh role `empatra_runtime` di production (tanpa RLS) belum diuji
    dengan aplikasi; masuk uji asap staging.
 
-## 5. Patch berikutnya
+## 5. Pemeriksaan akhir terhadap blueprint (12 Desember 2026)
 
-Fitur Phase 2 sudah lengkap. Sisa: pemeriksaan akhir Phase 2 terhadap blueprint dan Definition of Done (`AGENTS.md`),
-terjemahan pesan validasi (patch kecil), dan uji asap staging dari `docs/production-notes.md` bagian 6.
+Daftar periksa Phase 2 (blueprint bagian 13) sudah terpenuhi untuk intinya, dan keluaran fase ("tenant dapat memiliki dan
+memperpanjang subscription") tercapai lewat invoice yang dibuat Super Admin. Pemeriksaan butir demi butir terhadap bagian 5
+menemukan celah berikut.
+
+| Butir blueprint | Status | Catatan |
+|---|---|---|
+| 5.1 Total, aktif, trial, expired, suspended; invoice belum dibayar; pembayaran menunggu | Selesai | Dashboard `/platform`. |
+| 5.1 Subscription yang akan berakhir | **Celah** | Belum ada hitungan atau daftar. |
+| 5.1 Pendapatan berulang (MRR) | **Celah** | Dapat dihitung dari harga bulanan subscription `active` non-trial. |
+| 5.1 Riwayat aktivitas platform | **Celah** | Audit tercatat lengkap, tetapi belum ada halaman untuk membacanya. |
+| 5.2 Nama, kode, tanggal registrasi, status, paket, status dan tanggal subscription | Selesai | Daftar dan halaman detail tenant. |
+| 5.2 Email pemilik, nomor telepon | **Celah** | Tidak ada kolom telepon; email admin pertama belum ditampilkan. |
+| 5.2 Jumlah outlet, user, gudang | Ditunda | Outlet dan gudang belum ada (Phase 3); jumlah user belum ditampilkan. |
+| 5.2 Buat tenant, aktif atau tangguhkan, beri trial, riwayat subscription, lihat invoice | Selesai | |
+| 5.2 Lihat pembayaran per tenant | Sebagian | Pembayaran ada di daftar global, belum di halaman tenant. |
+| 5.2 Ubah paket | Sebagian | Dilakukan lewat invoice paket lain yang disetujui; belum ada aksi langsung. |
+| 5.2 Tambah masa trial, akhiri trial | **Celah** | Hanya bisa memulai trial. |
+| 5.3 Trial 14 hari, manual, tanpa perpanjangan sendiri, data tidak dihapus, pembatasan setelah tenggang | Selesai | D15, D17, D18. |
+| 5.3 Tentukan tanggal mulai trial | **Celah** | Trial selalu mulai saat dibuat. |
+| 5.3 Setelah trial, tenant diarahkan ke proses berlangganan | **Celah** | Banner hanya menyuruh menghubungi Empatra; tenant belum bisa meminta invoice sendiri. |
+| 5.4 Paket dapat dikonfigurasi, snapshot saat subscription dibuat | Selesai | Batas gudang, kasir, dan penyimpanan ditunda (D9). |
+| 5.4 Batas paket (outlet, user, produk) | Ditunda | Tersimpan di subscription, tetapi belum ditegakkan karena belum ada outlet, user, dan produk yang dibuat tenant (Phase 3). |
+| 5.5 Tenant memilih paket atau meminta perpanjangan | **Celah** | Sama dengan celah di atas; invoice hanya dibuat Super Admin. |
+| 5.5 Invoice (nomor, paket, periode, nominal, instruksi), unggah bukti, verifikasi, aktivasi, audit | Selesai | D19 sampai D27. |
+| Definition of Done: keadaan error | Sebagian | Pesan validasi masih berbahasa Inggris; kesalahan 402 dan 409 memakai halaman galat bawaan. |
+
+Yang sengaja tidak dikerjakan di Phase 2: status `draft` dan `partially_paid` (D19), `subscription_histories` (D14), dan
+`attachments` generik (D22).
+
+## 6. Patch berikutnya
+
+9. **Tenant meminta invoice sendiri** (menutup celah terbesar): admin tenant memilih paket dan periode di halaman tagihan,
+   sistem menerbitkan invoice dengan `issue_invoice`, dibatasi satu invoice belum dibayar per tenant, audit sebagai aksi
+   platform (D24). Banner "hubungi Empatra" berganti dengan tombol "Perpanjang atau pilih paket".
+10. **Melengkapi dashboard dan manajemen tenant:** subscription yang akan berakhir, MRR, halaman riwayat aktivitas platform
+    (audit log), tambah dan akhiri trial dengan tanggal mulai, telepon dan email pemilik, jumlah user, pembayaran di halaman
+    tenant.
+11. **Perapian:** pesan validasi dan halaman galat berbahasa Indonesia, hapus tugas contoh `inspire`.
+12. **Uji asap staging** dengan role database production (`docs/production-notes.md` bagian 6), lalu Phase 3.

@@ -150,8 +150,9 @@ Usulan pecahan patch kecil, satu fitur per patch:
 - Setiap sesi memulai dari clone baru repo ini di sandbox (`git clone https://github.com/figok25/empatra-pos-subs.git`)
   agar patch dibuat terhadap commit yang benar. Jangan menumpuk patch di atas basis lokal yang tidak sama
   dengan repo pengguna.
-- Sandbox tidak punya Rust, jadi patch tidak dikompilasi. Verifikasi dilakukan pengguna di Windows.
-  Jangan menulis API dari ingatan: ambil dokumentasi dan kode sumber versi yang sama dari crates.io:
+- Sejak Phase 2 sandbox memakai Rust dan PostgreSQL sendiri (toolchain dan database dipasang dari conda-forge), jadi patch
+  dikompilasi dan test dijalankan sebelum dikirim; pengguna tetap memverifikasi ulang di Windows. Disk sandbox terbatas:
+  hapus salinan lama sebelum membuat clone baru. Jangan menulis API dari ingatan: ambil dokumentasi dan kode sumber versi yang sama dari crates.io:
   `https://static.crates.io/crates/laravel-rust/laravel-rust-0.2.0.crate` (folder `docs/`),
   `laravel-rust-database-0.2.0.crate` dan `laravel-rust-http-0.2.0.crate` untuk tanda tangan fungsi.
 - Bentuk serah-terima: file patch (`git diff -U1`), diperiksa dengan `git apply --check` pada pohon bersih,
