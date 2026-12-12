@@ -3,21 +3,40 @@
 use laravel::auth::Authenticated;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
+use serde_json::json;
 
-use crate::models::{AreaPolicy, Subscription, SubscriptionStatus, Tenant, TenantAccess, User, current_tenant_id};
+use crate::models::{
+    AreaPolicy, Invoice, InvoiceStatus, PaymentStatus, PlatformPayment, Tenant, TenantAccess, User, current_tenant_id,
+};
 
 pub async fn platform(user: Authenticated<User>) -> laravel::Result<Page> {
     user.authorize(AreaPolicy::platform, ()).await?;
 
     let tenants = Tenant::query().latest(Tenant::created_at).get().await?;
-    let subscriptions = Subscription::query()
-        .filter(Subscription::status.is_in([SubscriptionStatus::Trialing, SubscriptionStatus::Active]))
-        .get()
+
+    let mut access = Vec::with_capacity(tenants.len());
+    for tenant in &tenants {
+        access.push(json!({ "tenant_id": tenant.id, "access": TenantAccess::of(tenant).await? }));
+    }
+
+    let waiting_payments = PlatformPayment::query()
+        .filter(PlatformPayment::status.eq(PaymentStatus::Submitted))
+        .count()
+        .await?;
+    let unpaid_invoices = Invoice::query()
+        .filter(Invoice::status.eq(InvoiceStatus::Unpaid))
+        .count()
         .await?;
 
     Ok(inertia::render(
         "platform/Dashboard",
-        props! { "name" => &user.name, "tenants" => tenants, "subscriptions" => subscriptions },
+        props! {
+            "name" => &user.name,
+            "tenants" => tenants,
+            "access" => access,
+            "waitingPayments" => waiting_payments,
+            "unpaidInvoices" => unpaid_invoices,
+        },
     ))
 }
 

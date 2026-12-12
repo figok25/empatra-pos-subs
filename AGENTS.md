@@ -42,8 +42,10 @@ Baca sesuai urutan sebelum mengerjakan fitur baru:
 2. `docs/phase-1-report.md` — keputusan Phase 1, jebakan teknis, dan sisa pekerjaan.
 3. `docs/tenant-isolation.md` — aturan isolasi tenant; wajib untuk setiap tabel atau job bisnis.
 4. `docs/database-production.md` — role database di production.
-5. `docs/phase-0-report.md` — validasi framework dan cara kerja antar-sesi.
-6. `Empatra_POS_Blueprint_v1.md` — kebutuhan produk; keputusan di laporan mengalahkan blueprint.
+5. `docs/production-notes.md` — proses, lingkungan, penyimpanan, dan uji asap untuk production; perbarui saat sebuah patch
+   menambah kebutuhan operasional.
+6. `docs/phase-0-report.md` — validasi framework dan cara kerja antar-sesi.
+7. `Empatra_POS_Blueprint_v1.md` — kebutuhan produk; keputusan di laporan mengalahkan blueprint.
 
 ## Skills
 

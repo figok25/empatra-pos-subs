@@ -30,9 +30,19 @@ const GRACE_DAYS: i32 = 7;
 #[derive(Clone, Debug, Serialize)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum TenantAccess {
-    Active { ends_at: Timestamp, trialing: bool },
-    Grace { until: Timestamp },
-    Lapsed,
+    Active {
+        plan_name: String,
+        ends_at: Timestamp,
+        trialing: bool,
+    },
+    Grace {
+        plan_name: String,
+        until: Timestamp,
+    },
+    /// No subscription or its grace period is over. `plan_name` is `None` when the tenant never had one.
+    Lapsed {
+        plan_name: Option<String>,
+    },
     Suspended,
 }
 
@@ -51,20 +61,26 @@ impl TenantAccess {
             .await?;
 
         let Some(subscription) = latest else {
-            return Ok(Self::Lapsed);
+            return Ok(Self::Lapsed { plan_name: None });
         };
 
         let grace_ends_at = subscription.ends_at.plus(GRACE_DAYS.days());
 
         Ok(if subscription.ends_at.is_future() {
             Self::Active {
-                ends_at: subscription.ends_at,
                 trialing: subscription.status == SubscriptionStatus::Trialing,
+                plan_name: subscription.plan_name,
+                ends_at: subscription.ends_at,
             }
         } else if grace_ends_at.is_future() {
-            Self::Grace { until: grace_ends_at }
+            Self::Grace {
+                plan_name: subscription.plan_name,
+                until: grace_ends_at,
+            }
         } else {
-            Self::Lapsed
+            Self::Lapsed {
+                plan_name: Some(subscription.plan_name),
+            }
         })
     }
 }

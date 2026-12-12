@@ -98,7 +98,7 @@ async fn a_finished_subscription_does_not_block_a_new_one(_app: Application) -> 
 }
 
 #[laravel::test]
-async fn the_platform_dashboard_lists_each_tenants_open_subscription(app: Application) -> laravel::Result<()> {
+async fn the_platform_dashboard_shows_the_tenants_subscription_state(app: Application) -> laravel::Result<()> {
     let super_admin = User::factory().create().await?;
     let tenant = Tenant::factory().create().await?;
     Subscription::factory()
@@ -106,10 +106,11 @@ async fn the_platform_dashboard_lists_each_tenants_open_subscription(app: Applic
         .expired()
         .create()
         .await?;
-    let open = Subscription::factory()
+    Subscription::factory()
         .for_(Subscription::tenant, &tenant)
         .active()
         .create()
+        .plan_name("Bisnis")
         .await?;
 
     app.get("/platform")
@@ -118,9 +119,11 @@ async fn the_platform_dashboard_lists_each_tenants_open_subscription(app: Applic
         .assert_ok()
         .assert_inertia()
         .component("platform/Dashboard")
-        .has_count("subscriptions", 1)
-        .equals("subscriptions.0.id", open.id)
-        .equals("subscriptions.0.status", "active");
+        .has_count("access", 1)
+        .equals("access.0.tenant_id", tenant.id)
+        .equals("access.0.access.state", "active")
+        .equals("access.0.access.plan_name", "Bisnis")
+        .equals("access.0.access.trialing", false);
 
     Ok(())
 }

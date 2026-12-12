@@ -8,5 +8,6 @@ use crate::jobs::ExpireOverdue;
 #[schedule::tasks]
 fn schedule(schedule: &mut Schedule) {
     schedule.command("inspire").hourly();
-    schedule.job(ExpireOverdue).daily_at("02:00");
+    // The scheduler works in UTC, so 19:00 UTC is 02:00 in Jakarta (UTC+7, no daylight saving).
+    schedule.job(ExpireOverdue).daily_at("19:00");
 }

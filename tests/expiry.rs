@@ -211,7 +211,7 @@ async fn the_scheduler_runs_the_job_every_night(app: Application) -> laravel::Re
         .await
         .assert_successful()
         .assert_output_contains("ExpireOverdue")
-        .assert_output_contains("0 2 * * *");
+        .assert_output_contains("0 19 * * *");
 
     Ok(())
 }

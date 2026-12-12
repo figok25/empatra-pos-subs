@@ -15,8 +15,9 @@ bagian 7. Titik mulai dan daftar patch ada di `docs/phase-1-report.md` bagian 5.
 | 5 | Sisi tenant: halaman tagihan admin tenant dan unggah bukti transfer; spike `payment_proofs` dihapus | migrasi `create_platform_payments_table`; `src/models/platform_payment.rs`; `src/actions/submit_payment.rs`; `handlers/billing.rs`; `pages/admin/billing/`; `tests/billing.rs` |
 | 6 | Verifikasi Super Admin: setujui atau tolak bukti transfer; menyetujui melunasi invoice dan memperpanjang subscription | migrasi `add_terms_to_invoices_table`, `add_review_to_platform_payments_table`; `src/actions/review_payment.rs`; `handlers/payments.rs`; `pages/platform/payments/`; `tests/payment_review.rs` |
 | 7 | Job expiry terjadwal: invoice lewat jatuh tempo dan subscription yang berakhir ditandai `expired` | `src/actions/expire_overdue.rs`; `src/jobs/expire_overdue.rs`; `src/console/`; `AuditLog::record_by_system`; `tests/expiry.rs` |
+| 8 | Dashboard Super Admin (ringkasan dan status langganan yang benar) dan manajemen tenant: detail, tangguhkan, aktifkan kembali, beri trial; jadwal job disesuaikan ke WIB; catatan produksi | `handlers/tenants.rs`, `areas.rs`; `pages/platform/Dashboard.tsx`, `tenants/Show.tsx`; `TenantAccess` membawa nama paket; `tests/tenant_management.rs`; `docs/production-notes.md` |
 
-Jumlah test setelah patch 7: 129 (121 setelah patch 6, ditambah 8 di `expiry.rs`). Setelah patch 6: 121 (108 setelah patch 5, ditambah 13 di `payment_review.rs`). Test lama yang memakai
+Jumlah test setelah patch 8: 138 (129 setelah patch 7, ditambah 9 di `tenant_management.rs`). Setelah patch 7: 129 (121 setelah patch 6, ditambah 8 di `expiry.rs`). Setelah patch 6: 121 (108 setelah patch 5, ditambah 13 di `payment_review.rs`). Test lama yang memakai
 `/kasir` memberi tenantnya subscription lewat `Subscription::factory()`.
 
 Patch 2 mengubah migrasi `create_plans_table` sebelum dirilis, sehingga database lokal yang lebih lama harus dibuat ulang
@@ -114,6 +115,16 @@ dengan `laravel migrate:fresh --seed`. Patch 6 hanya menambah migrasi baru dan m
   dihitung dari tanggal oleh `TenantAccess`, jadi telatnya job tidak memberi atau mencabut akses (ada test). Job aman
   diulang (idempoten). Setiap perubahan dicatat sebagai entri audit sistem (`AuditLog::record_by_system`: tanpa
   `actor_id` dan `tenant_id`; id tenant di `details`).
+- **D29 Penjadwalan dalam UTC:** penjadwal membaca waktu dalam UTC, sehingga `daily_at("02:00")` berjalan pukul 09:00 WIB.
+  Job expiry dipindah ke `19:00` UTC (02:00 WIB). Lihat `docs/production-notes.md` bagian 1.
+- **D30 Penangguhan tenant:** Super Admin menangguhkan dengan alasan wajib (maksimal 500 karakter) yang hanya tersimpan di
+  audit (`tenant.suspended`); tenant melihat pesan umum. Hanya tenant `active` yang bisa ditangguhkan dan hanya tenant
+  `suspended` yang bisa diaktifkan (409 untuk sebaliknya). Aktifkan kembali mengembalikan akses sesuai langganannya.
+- **D31 Beri trial manual** hanya untuk tenant yang tidak punya subscription terbuka (409 bila ada); tenant yang sudah
+  berlangganan harus membayar periode baru. Paket harus aktif, lama 1 sampai 90 hari.
+- **D32 Dashboard:** status langganan tiap tenant dihitung server dengan `TenantAccess` (aktif, trial, masa tenggang,
+  berakhir, belum berlangganan, ditangguhkan) dan kartu ringkasan menghitung dari data itu; pembayaran yang menunggu dan
+  invoice belum dibayar muncul sebagai tautan. `TenantAccess` kini membawa `plan_name`.
 - **D24 Audit untuk aksi tenant atas tabel platform:** role runtime tidak punya pengaturan tenant di luar `within_tenant`,
   sehingga baris audit ber-`tenant_id` ditolak kebijakan insert di production. Untuk aksi seperti `payment.submitted`
   dipakai `AuditLog::record_for_platform` (baris platform, id tenant di `details`). Lokal dan test berjalan sebagai
@@ -138,16 +149,16 @@ serta halaman Pembayaran Super Admin (periksa, tolak, setujui).
 
 1. Pemblokiran tenant hanya berlaku untuk request HTTP. Job antrean milik tenant yang ditangguhkan atau berakhir belum
    dihentikan; putuskan bersama job tenant pertama (Phase 3).
-2. Belum ada UI untuk menangguhkan tenant (patch 8); uji manual lewat SQL.
+2. Halaman detail tenant (tangguhkan, aktifkan, beri trial) dan ringkasan di dashboard belum diuji di browser.
 3. Jam penjadwalan (`schedule:run` pada pukul 02:00) belum diamati; job, perintah, dan worker database sungguhan sudah
    diuji (lihat D28).
 4. Pesan error validasi dari framework masih berbahasa Inggris (misalnya "The proof field must be a file of type..."),
    padahal antarmukanya berbahasa Indonesia. Perlu patch kecil sendiri setelah memeriksa dukungan terjemahan framework.
-5. Disk `local` (`storage/app/private`) harus berada di penyimpanan yang tahan restart dan ikut backup di production,
-   atau diganti disk S3; putuskan di runbook production.
+5. Penyimpanan bukti, cron, dan worker di production: lihat `docs/production-notes.md`.
 6. Pembacaan `subscriptions` dan tabel platform lain oleh role `empatra_runtime` di production (tanpa RLS) belum diuji
    dengan aplikasi; masuk uji asap staging.
 
 ## 5. Patch berikutnya
 
-8. Dashboard Super Admin dan manajemen tenant (tangguhkan, beri trial, status langganan dari `TenantAccess`).
+Fitur Phase 2 sudah lengkap. Sisa: pemeriksaan akhir Phase 2 terhadap blueprint dan Definition of Done (`AGENTS.md`),
+terjemahan pesan validasi (patch kecil), dan uji asap staging dari `docs/production-notes.md` bagian 6.

@@ -33,7 +33,7 @@ pub async fn check_subscription(request: Request, next: Next, needs: Needs) -> l
 
     match TenantAccess::of(&tenant).await? {
         TenantAccess::Suspended => Err(TenantBlocked::Suspended.into()),
-        TenantAccess::Lapsed if matches!(needs, Needs::Operations) => Err(TenantBlocked::Lapsed.into()),
+        TenantAccess::Lapsed { .. } if matches!(needs, Needs::Operations) => Err(TenantBlocked::Lapsed.into()),
         _ => Ok(next.run(request).await),
     }
 }

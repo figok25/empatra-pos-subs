@@ -18,6 +18,10 @@ pub fn routes(route: &mut Router) {
         route.get("/platform", areas::platform);
         route.get("/platform/tenants/create", tenants::create);
         route.post("/platform/tenants", tenants::store);
+        route.get("/platform/tenants/{tenant}", tenants::show);
+        route.post("/platform/tenants/{tenant}/suspend", tenants::suspend);
+        route.post("/platform/tenants/{tenant}/reactivate", tenants::reactivate);
+        route.post("/platform/tenants/{tenant}/trial", tenants::grant_trial);
         route.get("/platform/plans", plans::index);
         route.get("/platform/plans/create", plans::create);
         route.post("/platform/plans", plans::store);
