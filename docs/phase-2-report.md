@@ -17,8 +17,9 @@ bagian 7. Titik mulai dan daftar patch ada di `docs/phase-1-report.md` bagian 5.
 | 7 | Job expiry terjadwal: invoice lewat jatuh tempo dan subscription yang berakhir ditandai `expired` | `src/actions/expire_overdue.rs`; `src/jobs/expire_overdue.rs`; `src/console/`; `AuditLog::record_by_system`; `tests/expiry.rs` |
 | 8 | Dashboard Super Admin (ringkasan dan status langganan yang benar) dan manajemen tenant: detail, tangguhkan, aktifkan kembali, beri trial; jadwal job disesuaikan ke WIB; catatan produksi | `handlers/tenants.rs`, `areas.rs`; `pages/platform/Dashboard.tsx`, `tenants/Show.tsx`; `TenantAccess` membawa nama paket; `tests/tenant_management.rs`; `docs/production-notes.md` |
 | 9 | Tenant meminta invoice sendiri di `/admin/billing` (pilih paket aktif dan periode), membatalkan invoice miliknya yang belum dibayar; banner "hubungi Empatra" diganti tombol "Perpanjang atau pilih paket"; audit `issue_invoice` dan pembatalan menjadi aksi platform | `src/actions/request_invoice.rs`, `void_invoice.rs`; `handlers/invoice_requests.rs`; `pages/admin/billing/Request.tsx`; `components/SubscriptionNotice.tsx`; `tests/invoice_requests.rs` |
+| 10 | Dashboard (MRR, subscription yang akan berakhir), halaman riwayat aktivitas platform, telepon dan email pemilik, jumlah user dan pembayaran di halaman tenant, tanggal mulai trial, tambah dan akhiri trial | `actions/extend_trial.rs`, `handlers/trials.rs`, `trial_extensions.rs`, `tenant_contacts.rs`, `activity.rs`; migrasi `owner_phone` dan kebijakan baca audit; `pages/platform/activity/Index.tsx`; `tests/trial_management.rs`, `tenant_contacts.rs`, `platform_overview.rs` |
 
-Jumlah test setelah patch 9: 157 (138 ditambah 19 di `invoice_requests.rs`). Setelah patch 8: 138 (129 setelah patch 7, ditambah 9 di `tenant_management.rs`). Setelah patch 7: 129 (121 setelah patch 6, ditambah 8 di `expiry.rs`). Setelah patch 6: 121 (108 setelah patch 5, ditambah 13 di `payment_review.rs`). Test lama yang memakai
+Jumlah test setelah patch 10: 184 (157 ditambah 27: 11 di `trial_management.rs`, 5 di `tenant_contacts.rs`, 11 di `platform_overview.rs`). Setelah patch 9: 157 (138 ditambah 19 di `invoice_requests.rs`). Setelah patch 8: 138 (129 setelah patch 7, ditambah 9 di `tenant_management.rs`). Setelah patch 7: 129 (121 setelah patch 6, ditambah 8 di `expiry.rs`). Setelah patch 6: 121 (108 setelah patch 5, ditambah 13 di `payment_review.rs`). Test lama yang memakai
 `/kasir` memberi tenantnya subscription lewat `Subscription::factory()`.
 
 Patch 2 mengubah migrasi `create_plans_table` sebelum dirilis, sehingga database lokal yang lebih lama harus dibuat ulang
@@ -126,6 +127,28 @@ dengan `laravel migrate:fresh --seed`. Patch 6 hanya menambah migrasi baru dan m
 - **D32 Dashboard:** status langganan tiap tenant dihitung server dengan `TenantAccess` (aktif, trial, masa tenggang,
   berakhir, belum berlangganan, ditangguhkan) dan kartu ringkasan menghitung dari data itu; pembayaran yang menunggu dan
   invoice belum dibayar muncul sebagai tautan. `TenantAccess` kini membawa `plan_name`.
+- **D36 Kontak pemilik:** kolom baru `tenants.owner_phone` (opsional, bentuk telepon sederhana: angka, spasi, tanda hubung, `+` di awal;
+  6 sampai 20 karakter), diisi saat membuat tenant dan diubah di halaman tenant (`PUT /platform/tenants/{tenant}/contact`).
+  Email pemilik tidak punya kolom: ia email admin tenant pertama (user `tenant_admin` dengan id terkecil), yang memang akun
+  masuknya. Audit `tenant.contact_updated` hanya mencatat nama kolom yang berubah, bukan nomornya, dan tidak ditulis bila
+  nomornya sama. Tenant lama mendapat telepon kosong.
+- **D37 Kendali trial:** tanggal mulai boleh hari ini atau mundur sampai 30 hari (kolom formulir tanggal; server menerima
+  `started_days_ago` 0 sampai 30, supaya zona waktu browser tidak ikut menentukan). Trial yang akhirnya sudah lewat ditolak
+  (422). Menambah masa trial 1 sampai 90 hari: dihitung dari akhir trial, atau dari sekarang bila akhir trial sudah lewat tetapi
+  job malam belum menandainya, jadi tambahan selalu berarti `days` hari nyata. Mengakhiri trial menjadikannya `canceled` dengan
+  `ends_at` sekarang, tanpa masa tenggang (D17); admin tenant tetap bisa masuk untuk membayar. Keduanya hanya untuk
+  trial yang sedang berjalan (409 selain itu) dan masing-masing tercatat di audit (`subscription.trial_extended`,
+  `subscription.trial_ended`). Tidak ada batas total lama trial; tiap perpanjangan dibatasi 90 hari.
+- **D38 Dashboard:** "akan berakhir" memuat subscription `trialing` dan `active` yang berakhir dalam 7 hari (sama dengan
+  masa tenggang), diurutkan yang paling dekat. MRR adalah jumlah harga bulanan snapshot subscription `active` yang masih
+  berjalan, tanpa trial. Subscription tahunan dihitung dengan harga bulanan penuh padahal tenant membayar 10 bulan untuk 12,
+  jadi angkanya sedikit lebih tinggi dari pendapatan tunai; labelnya "harga paket".
+- **D39 Riwayat aktivitas** (`/platform/activity`, hanya baca, 50 baris per halaman, filter awalan aksi dan tenant): hanya entri
+  platform (`tenant_id` kosong). Filter tenant mencocokkan `details.tenant_id` atau subjek tenant itu sendiri. Kebijakan
+  `audit_logs_select` tidak pernah meloloskan baris tanpa tenant, jadi di production role runtime akan melihat nol baris.
+  Migrasi baru menambah kebijakan `audit_logs_platform_select`: baris platform terbaca hanya selama `app.scope = 'platform'`,
+  yang diatur `AuditLog::within_platform_scope` untuk satu transaksi. Query yang lupa scope tetap tidak membaca apa-apa, dan
+  scope ini tidak membuka baris tenant. Tautan halaman dibuat di sisi frontend karena tautan paginator membuang filter.
 - **D33 Tenant meminta invoice** (`/admin/billing/invoices/create`, hanya admin tenant): boleh memilih paket aktif mana pun,
   bulanan atau tahunan (tahunan menagih `YEARLY_MONTHS_CHARGED` bulan; halaman menampilkan nominal dari server lewat
   `actions::amount_for`). Tenant selalu dari user yang login, bukan dari form (D3). Satu tenant hanya punya satu invoice
@@ -178,7 +201,12 @@ serta halaman Pembayaran Super Admin (periksa, tolak, setujui).
    `request_invoice` belum dibuktikan oleh test dua koneksi (test berjalan dalam satu transaksi); logika "satu invoice belum
    dibayar" dan pengalihan ke invoice yang ada sudah diuji. Audit tenant (`invoice.issued`, `invoice.voided`) hanya terbukti
    bentuk barisnya; penerimaan oleh kebijakan insert dengan role `empatra_runtime` masuk uji asap staging.
-8. Celah lama yang terlihat di patch 9: `submit_payment` memeriksa status invoice di luar transaksi dan tanpa kunci, jadi bukti
+8. Patch 10: halaman aktivitas, dashboard, dan formulir trial di halaman tenant belum diuji di browser. Kebijakan
+   `audit_logs_platform_select` terbukti di test dengan role `empatra_app` (tanpa scope 0 baris, dengan scope hanya baris
+   platform), tetapi pembacaan dengan role `empatra_runtime` yang sebenarnya baru terbukti di uji asap staging. Kunci tenant
+   dan invoice (`for update`) belum diuji dengan dua koneksi bersamaan. Konversi tanggal mulai trial di browser (selisih
+   hari menurut kalender browser) belum dicoba di zona waktu lain selain WIB.
+9. Celah lama yang terlihat di patch 9: `submit_payment` memeriksa status invoice di luar transaksi dan tanpa kunci, jadi bukti
    yang dikirim tepat saat invoice dibatalkan bisa menempel pada invoice `voided`. Kecil kemungkinannya dan tidak mengubah
    subscription (persetujuan menolak invoice yang bukan `unpaid`, D25); dibereskan bila disetujui.
 
@@ -191,18 +219,18 @@ menemukan celah berikut.
 | Butir blueprint | Status | Catatan |
 |---|---|---|
 | 5.1 Total, aktif, trial, expired, suspended; invoice belum dibayar; pembayaran menunggu | Selesai | Dashboard `/platform`. |
-| 5.1 Subscription yang akan berakhir | **Celah** | Belum ada hitungan atau daftar. |
-| 5.1 Pendapatan berulang (MRR) | **Celah** | Dapat dihitung dari harga bulanan subscription `active` non-trial. |
-| 5.1 Riwayat aktivitas platform | **Celah** | Audit tercatat lengkap, tetapi belum ada halaman untuk membacanya. |
+| 5.1 Subscription yang akan berakhir | Selesai (patch 10) | D38. |
+| 5.1 Pendapatan berulang (MRR) | Selesai (patch 10) | D38. |
+| 5.1 Riwayat aktivitas platform | Selesai (patch 10) | D39. |
 | 5.2 Nama, kode, tanggal registrasi, status, paket, status dan tanggal subscription | Selesai | Daftar dan halaman detail tenant. |
-| 5.2 Email pemilik, nomor telepon | **Celah** | Tidak ada kolom telepon; email admin pertama belum ditampilkan. |
-| 5.2 Jumlah outlet, user, gudang | Ditunda | Outlet dan gudang belum ada (Phase 3); jumlah user belum ditampilkan. |
+| 5.2 Email pemilik, nomor telepon | Selesai (patch 10) | D36. |
+| 5.2 Jumlah outlet, user, gudang | Sebagian | Jumlah user tampil (patch 10); outlet dan gudang belum ada (Phase 3). |
 | 5.2 Buat tenant, aktif atau tangguhkan, beri trial, riwayat subscription, lihat invoice | Selesai | |
-| 5.2 Lihat pembayaran per tenant | Sebagian | Pembayaran ada di daftar global, belum di halaman tenant. |
+| 5.2 Lihat pembayaran per tenant | Selesai (patch 10) | 20 bukti terbaru di halaman tenant. |
 | 5.2 Ubah paket | Sebagian | Dilakukan lewat invoice paket lain yang disetujui; belum ada aksi langsung. |
-| 5.2 Tambah masa trial, akhiri trial | **Celah** | Hanya bisa memulai trial. |
+| 5.2 Tambah masa trial, akhiri trial | Selesai (patch 10) | D37. |
 | 5.3 Trial 14 hari, manual, tanpa perpanjangan sendiri, data tidak dihapus, pembatasan setelah tenggang | Selesai | D15, D17, D18. |
-| 5.3 Tentukan tanggal mulai trial | **Celah** | Trial selalu mulai saat dibuat. |
+| 5.3 Tentukan tanggal mulai trial | Selesai (patch 10) | D37, sampai 30 hari ke belakang. |
 | 5.3 Setelah trial, tenant diarahkan ke proses berlangganan | Selesai (patch 9) | Banner memuat tombol "Perpanjang atau pilih paket". |
 | 5.4 Paket dapat dikonfigurasi, snapshot saat subscription dibuat | Selesai | Batas gudang, kasir, dan penyimpanan ditunda (D9). |
 | 5.4 Batas paket (outlet, user, produk) | Ditunda | Tersimpan di subscription, tetapi belum ditegakkan karena belum ada outlet, user, dan produk yang dibuat tenant (Phase 3). |
@@ -218,8 +246,6 @@ Yang sengaja tidak dikerjakan di Phase 2: status `draft` dan `partially_paid` (D
 9. ~~**Tenant meminta invoice sendiri**~~ Selesai (D33 sampai D35). Rencana awal: admin tenant memilih paket dan periode di halaman tagihan,
    sistem menerbitkan invoice dengan `issue_invoice`, dibatasi satu invoice belum dibayar per tenant, audit sebagai aksi
    platform (D24). Banner "hubungi Empatra" berganti dengan tombol "Perpanjang atau pilih paket".
-10. **Melengkapi dashboard dan manajemen tenant:** subscription yang akan berakhir, MRR, halaman riwayat aktivitas platform
-    (audit log), tambah dan akhiri trial dengan tanggal mulai, telepon dan email pemilik, jumlah user, pembayaran di halaman
-    tenant.
+10. ~~**Melengkapi dashboard dan manajemen tenant**~~ Selesai (D36 sampai D39).
 11. **Perapian:** pesan validasi dan halaman galat berbahasa Indonesia, hapus tugas contoh `inspire`.
 12. **Uji asap staging** dengan role database production (`docs/production-notes.md` bagian 6), lalu Phase 3.

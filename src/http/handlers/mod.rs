@@ -1,3 +1,4 @@
+pub mod activity;
 pub mod areas;
 pub mod auth;
 pub mod billing;
@@ -7,4 +8,7 @@ pub mod invoices;
 pub mod payments;
 pub mod plans;
 pub mod platform_settings;
+pub mod tenant_contacts;
 pub mod tenants;
+pub mod trial_extensions;
+pub mod trials;

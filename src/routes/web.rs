@@ -3,7 +3,8 @@ use laravel::http::middleware::PreventRequestForgery;
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    areas, auth, billing, dashboard, invoice_requests, invoices, payments, plans, platform_settings, tenants,
+    activity, areas, auth, billing, dashboard, invoice_requests, invoices, payments, plans, platform_settings,
+    tenant_contacts, tenants, trial_extensions, trials,
 };
 use crate::http::middleware::{Needs, check_subscription, resolve_tenant};
 
@@ -23,7 +24,11 @@ pub fn routes(route: &mut Router) {
         route.get("/platform/tenants/{tenant}", tenants::show);
         route.post("/platform/tenants/{tenant}/suspend", tenants::suspend);
         route.post("/platform/tenants/{tenant}/reactivate", tenants::reactivate);
-        route.post("/platform/tenants/{tenant}/trial", tenants::grant_trial);
+        route.put("/platform/tenants/{tenant}/contact", tenant_contacts::update);
+        route.post("/platform/tenants/{tenant}/trial", trials::store);
+        route.delete("/platform/tenants/{tenant}/trial", trials::destroy);
+        route.post("/platform/tenants/{tenant}/trial/extension", trial_extensions::store);
+        route.get("/platform/activity", activity::index);
         route.get("/platform/plans", plans::index);
         route.get("/platform/plans/create", plans::create);
         route.post("/platform/plans", plans::store);

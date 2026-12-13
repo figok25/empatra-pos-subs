@@ -14,7 +14,7 @@ async fn a_subscription_keeps_the_plan_as_it_was_when_it_started(app: Applicatio
         .price(Decimal::from(99000))
         .await?;
 
-    let trial = actions::start_trial(&super_admin, &tenant, &plan, 14).await?;
+    let trial = actions::start_trial(&super_admin, &tenant, &plan, 14, 0).await?;
 
     app.put(format!("/platform/plans/{}", plan.id))
         .acting_as(&super_admin)
@@ -43,7 +43,7 @@ async fn starting_a_trial_is_audited_as_a_platform_action(_app: Application) -> 
     let tenant = Tenant::factory().create().await?;
     let plan = Plan::factory().create().await?;
 
-    let trial = actions::start_trial(&super_admin, &tenant, &plan, 7).await?;
+    let trial = actions::start_trial(&super_admin, &tenant, &plan, 7, 0).await?;
 
     let entries = AuditLog::query().get().await?;
     assert_eq!(entries.len(), 1);
@@ -63,10 +63,10 @@ async fn a_tenant_has_only_one_open_subscription(_app: Application) -> laravel::
     let tenant = Tenant::factory().create().await?;
     let plan = Plan::factory().create().await?;
 
-    actions::start_trial(&super_admin, &tenant, &plan, 14).await?;
+    actions::start_trial(&super_admin, &tenant, &plan, 14, 0).await?;
 
     let second: laravel::Result<()> = db::transaction(async |_| {
-        actions::start_trial(&super_admin, &tenant, &plan, 14).await?;
+        actions::start_trial(&super_admin, &tenant, &plan, 14, 0).await?;
 
         Ok(())
     })
@@ -89,7 +89,7 @@ async fn a_finished_subscription_does_not_block_a_new_one(_app: Application) -> 
         .create()
         .await?;
 
-    let trial = actions::start_trial(&super_admin, &tenant, &plan, 14).await?;
+    let trial = actions::start_trial(&super_admin, &tenant, &plan, 14, 0).await?;
 
     assert_eq!(trial.status, SubscriptionStatus::Trialing);
     assert_eq!(Subscription::query().get().await?.len(), 2);

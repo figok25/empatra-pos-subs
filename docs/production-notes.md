@@ -2,7 +2,7 @@
 
 Kumpulan hal yang harus diketahui dan diatur saat aplikasi dijalankan di server, di luar kode. Diperbarui setiap kali
 sebuah patch menambah kebutuhan operasional. Peran database dibahas terpisah di `docs/database-production.md`.
-Status per 13 Desember 2026, setelah Phase 2 patch 9.
+Status per 14 Desember 2026, setelah Phase 2 patch 10.
 
 ## 1. Tiga hal yang harus berjalan
 
@@ -53,6 +53,7 @@ Status per 13 Desember 2026, setelah Phase 2 patch 9.
   tanpa pengaturan tenant: `record` (Super Admin), `record_for_platform` (aksi tenant atas tabel platform, misalnya
   `payment.submitted`, dan `invoice.issued` atau `invoice.voided` untuk siapa pun yang menerbitkan atau membatalkan invoice), dan `record_by_system` (job, tanpa `actor_id`). Lokal dan test berjalan sebagai superuser, jadi hanya
   uji asap staging yang membuktikan ini dengan role production.
+- Halaman `/platform/activity` membaca entri audit platform lewat kebijakan `audit_logs_platform_select` (`app.scope = 'platform'`, hanya dalam `AuditLog::within_platform_scope`). Hanya uji asap staging dengan role `empatra_runtime` yang membuktikannya.
 - Nomor invoice `INV-TAHUN-NNNNNN` diambil dari tabel `invoice_counters` dalam transaksi pembuatan invoice. Jangan ubah
   isi tabel itu atau isi nomor manual; restore database memulihkan penghitung bersama invoicenya.
 
@@ -79,6 +80,7 @@ Perilaku yang sering ditanyakan:
   sisa trial tidak.
 - Invoice yang bukti pembayarannya menunggu tidak bisa dibatalkan dan tidak di-expire; tolak atau setujui dulu.
 - Tenant meminta invoice sendiri lewat tombol "Perpanjang atau pilih paket" dan boleh membatalkannya selama belum ada bukti yang menunggu; hanya satu invoice belum dibayar per tenant (Super Admin tidak dibatasi).
+- Trial: mulai paling jauh 30 hari ke belakang, tambah 1 sampai 90 hari, atau akhiri sekarang (tanpa masa tenggang); hanya untuk trial yang sedang berjalan.
 - Membantu tenant: buat invoice (Invoice), setujui atau tolak bukti (Pembayaran), beri trial, tangguhkan, atau aktifkan
   kembali (halaman detail tenant).
 
@@ -93,6 +95,7 @@ Wajib dijalankan dengan role database production (`empatra_runtime`), karena han
 5. Tangguhkan lalu aktifkan kembali tenant; pastikan pengguna diblokir dan pulih.
 6. Jalankan `./empatra-pos billing:expire` dengan worker aktif; pastikan job selesai dan `failed_jobs` kosong.
 7. Restart dan deploy ulang; pastikan bukti dari langkah 3 masih bisa dibuka.
+8. Sebagai Super Admin buka `/platform/activity`; pastikan entri dari langkah 1 sampai 5 muncul (ini membuktikan kebijakan baca audit platform dengan role `empatra_runtime`), dan pastikan filter tenant dan awalan aksi bekerja.
 
 ## 7. Belum ada atau belum diputuskan
 

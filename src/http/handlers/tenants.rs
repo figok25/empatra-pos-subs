@@ -9,8 +9,8 @@ use serde_json::json;
 
 use crate::actions;
 use crate::models::{
-    AreaPolicy, AuditLog, Invoice, Plan, Role, Subscription, SubscriptionStatus, Tenant, TenantAccess, TenantStatus,
-    User,
+    AreaPolicy, AuditLog, Invoice, Plan, PlatformPayment, Role, Subscription, SubscriptionStatus, Tenant, TenantAccess,
+    TenantStatus, User,
 };
 
 #[laravel::input]
@@ -34,6 +34,8 @@ pub struct StoreTenant {
     admin_email: String,
     #[validate(required, password, confirmed)]
     admin_password: Password,
+    #[validate(regex(r"\A\+?[0-9][0-9 \-]{5,18}\z"))]
+    owner_phone: Option<String>,
     #[serde(default)]
     start_trial: bool,
     #[validate(required_if_accepted(start_trial), exists(Plan::id, filter = Plan::is_active.eq(true)))]
@@ -71,6 +73,7 @@ pub async fn store(actor: Authenticated<User>, Valid(form): Valid<StoreTenant>) 
             name: &form.name,
             slug: &form.slug,
             status: TenantStatus::Active,
+            owner_phone: &form.owner_phone,
         })
         .await?;
 
@@ -95,7 +98,7 @@ pub async fn store(actor: Authenticated<User>, Valid(form): Valid<StoreTenant>) 
         if let (true, Some(plan_id), Some(days)) = (form.start_trial, form.trial_plan_id, form.trial_days) {
             let plan = Plan::find_or_fail(plan_id).await?;
 
-            actions::start_trial(&actor, &tenant, &plan, days).await?;
+            actions::start_trial(&actor, &tenant, &plan, days, 0).await?;
         }
 
         Ok(())
@@ -112,20 +115,6 @@ pub struct SuspendTenant {
 }
 
 impl ValidatesRequest for SuspendTenant {
-    async fn authorize(request: &Request) -> laravel::Result<bool> {
-        request.can(AreaPolicy::platform, ()).await
-    }
-}
-
-#[laravel::input]
-pub struct GrantTrial {
-    #[validate(required, exists(Plan::id, filter = Plan::is_active.eq(true)))]
-    plan_id: u64,
-    #[validate(required, min_value(1), max_value(90))]
-    days: i32,
-}
-
-impl ValidatesRequest for GrantTrial {
     async fn authorize(request: &Request) -> laravel::Result<bool> {
         request.can(AreaPolicy::platform, ()).await
     }
@@ -152,6 +141,22 @@ pub async fn show(user: Authenticated<User>, tenant: Tenant) -> laravel::Result<
         .get()
         .await?;
     let has_open_subscription = subscriptions.iter().any(|subscription| subscription.status.is_open());
+    let trial_running = subscriptions
+        .iter()
+        .any(|subscription| subscription.status == SubscriptionStatus::Trialing);
+    let owner = User::query()
+        .filter(User::tenant_id.eq(tenant.id) & User::role.eq(Role::TenantAdmin))
+        .order_by(User::id.asc())
+        .first()
+        .await?
+        .map(|owner| json!({ "name": owner.name, "email": owner.email }));
+    let user_count = User::query().filter(User::tenant_id.eq(tenant.id)).count().await?;
+    let payments = PlatformPayment::query()
+        .filter(PlatformPayment::tenant_id.eq(tenant.id))
+        .latest(PlatformPayment::submitted_at)
+        .limit(20)
+        .get()
+        .await?;
 
     Ok(inertia::render(
         "platform/tenants/Show",
@@ -163,6 +168,10 @@ pub async fn show(user: Authenticated<User>, tenant: Tenant) -> laravel::Result<
             "invoices" => invoices,
             "plans" => plans,
             "canGrantTrial" => !has_open_subscription,
+            "trialRunning" => trial_running,
+            "owner" => owner,
+            "userCount" => user_count,
+            "payments" => payments,
         },
     ))
 }
@@ -220,34 +229,6 @@ pub async fn reactivate(actor: Authenticated<User>, mut tenant: Tenant) -> larav
     Ok(redirect_to_tenant(&tenant, "Tenant diaktifkan kembali."))
 }
 
-/// Gives a tenant that has no open subscription a trial, for example one created without a trial. A tenant that
-/// already has an open subscription must pay for a new period instead.
-pub async fn grant_trial(
-    actor: Authenticated<User>,
-    tenant: Tenant,
-    Valid(form): Valid<GrantTrial>,
-) -> laravel::Result<Redirect> {
-    let open = Subscription::query()
-        .filter(Subscription::tenant_id.eq(tenant.id))
-        .filter(
-            Subscription::status.eq(SubscriptionStatus::Trialing) | Subscription::status.eq(SubscriptionStatus::Active),
-        )
-        .first()
-        .await?;
-    laravel::abort_unless(open.is_none(), 409)?;
-
-    let plan = Plan::find_or_fail(form.plan_id).await?;
-
-    db::transaction(async |_| {
-        actions::start_trial(&actor, &tenant, &plan, form.days).await?;
-
-        Ok(())
-    })
-    .await?;
-
-    Ok(redirect_to_tenant(&tenant, "Trial dimulai."))
-}
-
-fn redirect_to_tenant(tenant: &Tenant, status: &str) -> Redirect {
+pub(super) fn redirect_to_tenant(tenant: &Tenant, status: &str) -> Redirect {
     Redirect::to(format!("/platform/tenants/{}", tenant.id)).with("status", status)
 }

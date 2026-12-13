@@ -36,6 +36,7 @@ export default function Create({ name, plans }: Props) {
         admin_email: '',
         admin_password: '',
         admin_password_confirmation: '',
+        owner_phone: '',
         start_trial: true,
         trial_plan_id: plans.length > 0 ? String(plans[Math.floor(plans.length / 2)].id) : '',
         trial_days: '14',
@@ -78,6 +79,21 @@ export default function Create({ name, plans }: Props) {
                         {form.errors[field.name] && <p className="text-sm text-red-600">{form.errors[field.name]}</p>}
                     </div>
                 ))}
+
+                <div className="space-y-1">
+                    <label htmlFor="owner_phone" className="text-sm font-medium">
+                        Telepon pemilik (opsional)
+                    </label>
+                    <input
+                        id="owner_phone"
+                        type="tel"
+                        autoComplete="off"
+                        value={form.data.owner_phone}
+                        onChange={(event) => form.setData('owner_phone', event.target.value)}
+                        className={inputClass}
+                    />
+                    {form.errors.owner_phone && <p className="text-sm text-red-600">{form.errors.owner_phone}</p>}
+                </div>
 
                 <fieldset className="space-y-3 border-t border-zinc-200 pt-4">
                     <label className="flex items-center gap-2 text-sm font-medium">

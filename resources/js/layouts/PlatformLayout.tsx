@@ -12,6 +12,7 @@ const menu = [
     { label: 'Paket', href: '/platform/plans' },
     { label: 'Invoice', href: '/platform/invoices' },
     { label: 'Pembayaran', href: '/platform/payments' },
+    { label: 'Aktivitas', href: '/platform/activity' },
     { label: 'Pengaturan', href: '/platform/settings' },
 ];
 

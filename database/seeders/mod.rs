@@ -52,7 +52,7 @@ pub async fn database() -> laravel::Result<()> {
         .has_export(true)
         .await?;
 
-    actions::start_trial(&super_admin, &tenant, &business, 14).await?;
+    actions::start_trial(&super_admin, &tenant, &business, 14, 0).await?;
 
     Plan::factory()
         .unlimited()

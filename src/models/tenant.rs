@@ -17,6 +17,7 @@ pub struct Tenant {
     pub name: String,
     pub slug: String,
     pub status: TenantStatus,
+    pub owner_phone: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

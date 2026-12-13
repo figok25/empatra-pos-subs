@@ -48,6 +48,10 @@ meloloskan baris tenant aktif atau baris platform, jadi satu tenant tidak bisa m
 sensitif dengan `AuditLog::record(...)` di dalam transaksi yang sama dengan perubahannya. Untuk tindakan
 platform, login database aplikasi di production juga butuh hak `INSERT` pada `audit_logs`.
 
+Baris platform dibaca Super Admin lewat kebijakan `audit_logs_platform_select`: baris tanpa tenant terbaca hanya selama
+`app.scope = 'platform'`, yang diatur `AuditLog::within_platform_scope` untuk satu transaksi (`set_config(..., true)`).
+Query yang lupa scope tidak membaca apa-apa, dan scope ini tidak pernah membuka baris milik tenant.
+
 ## Batasan yang perlu diketahui
 
 - Superuser selalu melewati RLS, termasuk dengan `FORCE`. Lokal, `DATABASE_URL` memakai role `postgres`

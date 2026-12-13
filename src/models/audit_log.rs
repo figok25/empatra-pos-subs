@@ -66,6 +66,25 @@ impl AuditLog {
         Self::append(None, None, action, subject_type, subject_id, details).await
     }
 
+    /// Runs `read` with the platform scope on, which is what lets the Super Admin read platform entries (see the
+    /// `audit_logs_platform_select` policy). The setting lasts for this transaction only.
+    pub async fn within_platform_scope<T>(read: impl AsyncFnOnce() -> laravel::Result<T>) -> laravel::Result<T> {
+        db::transaction(async |_| {
+            db::query!("SELECT set_config('app.scope', 'platform', true)")
+                .scalar::<String>()
+                .await?;
+
+            let result = read().await?;
+
+            db::query!("SELECT set_config('app.scope', '', true)")
+                .scalar::<String>()
+                .await?;
+
+            Ok(result)
+        })
+        .await
+    }
+
     async fn append(
         tenant_id: Option<i64>,
         actor: Option<&User>,
