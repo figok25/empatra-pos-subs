@@ -3,16 +3,11 @@
 use laravel::auth::Authenticated;
 use laravel::db;
 use laravel::inertia::{self, Page, props};
-use laravel::model::update;
 use laravel::prelude::*;
 use laravel::validation::ValidatesRequest;
-use serde_json::json;
 
 use crate::actions;
-use crate::models::{
-    AreaPolicy, AuditLog, BillingPeriod, Invoice, InvoiceStatus, PaymentStatus, Plan, PlatformPayment, PlatformSetting,
-    Tenant, User,
-};
+use crate::models::{AreaPolicy, BillingPeriod, Invoice, Plan, PlatformSetting, Tenant, User};
 
 #[laravel::input]
 pub struct StoreInvoice {
@@ -77,34 +72,11 @@ pub async fn store(actor: Authenticated<User>, Valid(form): Valid<StoreInvoice>)
     Ok(Redirect::to("/platform/invoices").with("status", "Invoice berhasil dibuat."))
 }
 
-/// Only an unpaid invoice can be voided, so a paid one never disappears from the books. An invoice with a proof
-/// waiting for review cannot be voided either: the tenant's payment has to be reviewed first.
-pub async fn void(actor: Authenticated<User>, mut invoice: Invoice) -> laravel::Result<Redirect> {
+/// Only an unpaid invoice can be voided, and not while a proof is waiting for review (see `actions::void_invoice`).
+pub async fn void(actor: Authenticated<User>, invoice: Invoice) -> laravel::Result<Redirect> {
     actor.authorize(AreaPolicy::platform, ()).await?;
-    laravel::abort_unless(invoice.status == InvoiceStatus::Unpaid, 409)?;
 
-    let waiting = PlatformPayment::query()
-        .filter(PlatformPayment::invoice_id.eq(invoice.id) & PlatformPayment::status.eq(PaymentStatus::Submitted))
-        .first()
-        .await?;
-    laravel::abort_unless(waiting.is_none(), 409)?;
-
-    db::transaction(async |_| {
-        update!(invoice {
-            status: InvoiceStatus::Voided
-        })
-        .await?;
-
-        AuditLog::record(
-            &actor,
-            "invoice.voided",
-            "invoice",
-            invoice.id,
-            json!({ "number": invoice.number, "tenant_id": invoice.tenant_id }),
-        )
-        .await
-    })
-    .await?;
+    actions::void_invoice(&actor, &invoice).await?;
 
     Ok(Redirect::to("/platform/invoices").with("status", "Invoice dibatalkan."))
 }

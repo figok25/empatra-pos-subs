@@ -2,7 +2,7 @@
 
 Kumpulan hal yang harus diketahui dan diatur saat aplikasi dijalankan di server, di luar kode. Diperbarui setiap kali
 sebuah patch menambah kebutuhan operasional. Peran database dibahas terpisah di `docs/database-production.md`.
-Status per 12 Desember 2026, setelah Phase 2 patch 8.
+Status per 13 Desember 2026, setelah Phase 2 patch 9.
 
 ## 1. Tiga hal yang harus berjalan
 
@@ -51,7 +51,7 @@ Status per 12 Desember 2026, setelah Phase 2 patch 8.
   lewat kode yang memfilter `tenant_id` secara eksplisit (`/admin/billing`); invoice milik tenant lain adalah 404.
 - Entri audit dari aksi platform memakai `tenant_id` kosong karena kebijakan insert `audit_logs` menolak baris ber-tenant
   tanpa pengaturan tenant: `record` (Super Admin), `record_for_platform` (aksi tenant atas tabel platform, misalnya
-  `payment.submitted`), dan `record_by_system` (job, tanpa `actor_id`). Lokal dan test berjalan sebagai superuser, jadi hanya
+  `payment.submitted`, dan `invoice.issued` atau `invoice.voided` untuk siapa pun yang menerbitkan atau membatalkan invoice), dan `record_by_system` (job, tanpa `actor_id`). Lokal dan test berjalan sebagai superuser, jadi hanya
   uji asap staging yang membuktikan ini dengan role production.
 - Nomor invoice `INV-TAHUN-NNNNNN` diambil dari tabel `invoice_counters` dalam transaksi pembuatan invoice. Jangan ubah
   isi tabel itu atau isi nomor manual; restore database memulihkan penghitung bersama invoicenya.
@@ -67,6 +67,7 @@ Mengubahnya berarti mengubah kode dan deploy; belum ada pengaturan di UI.
 | Invoice tahunan | menagih 10 bulan untuk 12 bulan | `YEARLY_MONTHS_CHARGED` di `src/actions/issue_invoice.rs` |
 | Panjang trial | 1 sampai 90 hari | validasi di `handlers/tenants.rs` |
 | Berkas bukti | 2 MB, JPEG, PNG, PDF | `handlers/billing.rs` |
+| Invoice belum dibayar per tenant (jalur tenant) | 1 | `actions/request_invoice.rs` |
 
 Perilaku yang sering ditanyakan:
 
@@ -77,6 +78,7 @@ Perilaku yang sering ditanyakan:
 - Pembayaran yang disetujui memulai periode baru dari saat itu; sisa waktu langganan berbayar yang belum habis ditambahkan,
   sisa trial tidak.
 - Invoice yang bukti pembayarannya menunggu tidak bisa dibatalkan dan tidak di-expire; tolak atau setujui dulu.
+- Tenant meminta invoice sendiri lewat tombol "Perpanjang atau pilih paket" dan boleh membatalkannya selama belum ada bukti yang menunggu; hanya satu invoice belum dibayar per tenant (Super Admin tidak dibatasi).
 - Membantu tenant: buat invoice (Invoice), setujui atau tolak bukti (Pembayaran), beri trial, tangguhkan, atau aktifkan
   kembali (halaman detail tenant).
 
@@ -85,7 +87,7 @@ Perilaku yang sering ditanyakan:
 Wajib dijalankan dengan role database production (`empatra_runtime`), karena hanya itu yang menguji RLS dan kebijakan audit.
 
 1. Masuk sebagai Super Admin, isi pengaturan rekening, buat paket, buat tenant dengan trial.
-2. Masuk sebagai admin tenant, buka Tagihan; Super Admin membuat invoice untuk tenant itu.
+2. Masuk sebagai admin tenant, buka Tagihan; Super Admin membuat invoice untuk tenant itu, atau tenant meminta sendiri lewat "Perpanjang atau pilih paket" (pastikan entri audit `invoice.issued` tertulis; ini membuktikan kebijakan insert audit untuk aksi tenant).
 3. Tenant mengunggah bukti; pastikan entri audit `payment.submitted` tertulis dan Super Admin bisa membuka bukti.
 4. Super Admin menyetujui; pastikan invoice Lunas, langganan baru aktif, dan kasir tenant terbuka.
 5. Tangguhkan lalu aktifkan kembali tenant; pastikan pengguna diblokir dan pulih.

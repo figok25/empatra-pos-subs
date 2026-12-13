@@ -1,3 +1,4 @@
+import { Link } from '@inertiajs/react';
 import type { Access } from '../types/access';
 
 const date = (value: string) => new Date(value).toLocaleDateString('id-ID');
@@ -13,7 +14,7 @@ export default function SubscriptionNotice({ access }: { access: Access }) {
         text = `Langganan sudah berakhir. Masa tenggang sampai ${date(access.until)}; setelah itu transaksi kasir dihentikan.`;
         tone = 'bg-amber-50 text-amber-800';
     } else if (access.state === 'lapsed') {
-        text = 'Langganan sudah berakhir. Transaksi kasir dihentikan; hubungi Empatra untuk memperpanjang.';
+        text = 'Langganan sudah berakhir. Transaksi kasir dihentikan.';
         tone = 'bg-red-50 text-red-800';
     } else {
         return null;
@@ -21,7 +22,10 @@ export default function SubscriptionNotice({ access }: { access: Access }) {
 
     return (
         <p role="status" className={`mb-4 rounded-md px-3 py-2 text-sm ${tone}`}>
-            {text}
+            {text}{' '}
+            <Link href="/admin/billing/invoices/create" className="font-medium underline">
+                Perpanjang atau pilih paket
+            </Link>
         </p>
     );
 }

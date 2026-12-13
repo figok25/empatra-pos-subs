@@ -2,7 +2,9 @@ use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::http::middleware::PreventRequestForgery;
 use laravel::prelude::*;
 
-use crate::http::handlers::{areas, auth, billing, dashboard, invoices, payments, plans, platform_settings, tenants};
+use crate::http::handlers::{
+    areas, auth, billing, dashboard, invoice_requests, invoices, payments, plans, platform_settings, tenants,
+};
 use crate::http::middleware::{Needs, check_subscription, resolve_tenant};
 
 pub fn routes(route: &mut Router) {
@@ -44,7 +46,10 @@ pub fn routes(route: &mut Router) {
             route.middleware(check_subscription(Needs::Billing)).group(|route| {
                 route.get("/admin", areas::admin);
                 route.get("/admin/billing", billing::index);
+                route.get("/admin/billing/invoices/create", invoice_requests::create);
+                route.post("/admin/billing/invoices", invoice_requests::store);
                 route.get("/admin/billing/{invoice}", billing::show);
+                route.delete("/admin/billing/{invoice}", invoice_requests::destroy);
                 route.post("/admin/billing/{invoice}/payments", billing::store);
                 route.get("/admin/billing/payments/{payment}/proof", billing::proof);
             });

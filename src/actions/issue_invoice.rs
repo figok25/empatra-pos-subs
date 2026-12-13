@@ -5,7 +5,7 @@ use laravel::numeric::Decimal;
 use laravel::prelude::*;
 use serde_json::json;
 
-use crate::models::{AuditLog, BillingPeriod, Invoice, InvoiceStatus, Plan, PlatformSetting, Tenant, User};
+use crate::models::{AuditLog, BillingPeriod, Invoice, InvoiceStatus, Plan, PlatformSetting, Role, Tenant, User};
 
 /// Days a tenant has to pay before an invoice is due.
 const DUE_DAYS: i32 = 7;
@@ -35,10 +35,7 @@ pub async fn issue_invoice(
     let issued_at = laravel::now();
     let due_at = issued_at.plus(DUE_DAYS.days());
     let number = next_number(i32::from(issued_at.year())).await?;
-    let amount = match period {
-        BillingPeriod::Monthly => plan.price.clone(),
-        BillingPeriod::Yearly => &plan.price * Decimal::from(YEARLY_MONTHS_CHARGED),
-    };
+    let amount = amount_for(plan, period);
 
     let invoice = create!(Invoice {
         number,
@@ -64,7 +61,7 @@ pub async fn issue_invoice(
     })
     .await?;
 
-    AuditLog::record(
+    AuditLog::record_for_platform(
         actor,
         "invoice.issued",
         "invoice",
@@ -75,11 +72,20 @@ pub async fn issue_invoice(
             "plan_id": plan.id,
             "period": invoice.period,
             "amount": invoice.amount.with_scale(2),
+            "requested_by_tenant": actor.role != Role::SuperAdmin,
         }),
     )
     .await?;
 
     Ok(invoice)
+}
+
+/// What `plan` costs for `period`: a year is billed as `YEARLY_MONTHS_CHARGED` months.
+pub fn amount_for(plan: &Plan, period: BillingPeriod) -> Decimal {
+    match period {
+        BillingPeriod::Monthly => plan.price.clone(),
+        BillingPeriod::Yearly => &plan.price * Decimal::from(YEARLY_MONTHS_CHARGED),
+    }
 }
 
 /// Formats `INV-2026-000123`. The upsert locks the year's counter row until the transaction ends, so two

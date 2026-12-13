@@ -16,8 +16,9 @@ bagian 7. Titik mulai dan daftar patch ada di `docs/phase-1-report.md` bagian 5.
 | 6 | Verifikasi Super Admin: setujui atau tolak bukti transfer; menyetujui melunasi invoice dan memperpanjang subscription | migrasi `add_terms_to_invoices_table`, `add_review_to_platform_payments_table`; `src/actions/review_payment.rs`; `handlers/payments.rs`; `pages/platform/payments/`; `tests/payment_review.rs` |
 | 7 | Job expiry terjadwal: invoice lewat jatuh tempo dan subscription yang berakhir ditandai `expired` | `src/actions/expire_overdue.rs`; `src/jobs/expire_overdue.rs`; `src/console/`; `AuditLog::record_by_system`; `tests/expiry.rs` |
 | 8 | Dashboard Super Admin (ringkasan dan status langganan yang benar) dan manajemen tenant: detail, tangguhkan, aktifkan kembali, beri trial; jadwal job disesuaikan ke WIB; catatan produksi | `handlers/tenants.rs`, `areas.rs`; `pages/platform/Dashboard.tsx`, `tenants/Show.tsx`; `TenantAccess` membawa nama paket; `tests/tenant_management.rs`; `docs/production-notes.md` |
+| 9 | Tenant meminta invoice sendiri di `/admin/billing` (pilih paket aktif dan periode), membatalkan invoice miliknya yang belum dibayar; banner "hubungi Empatra" diganti tombol "Perpanjang atau pilih paket"; audit `issue_invoice` dan pembatalan menjadi aksi platform | `src/actions/request_invoice.rs`, `void_invoice.rs`; `handlers/invoice_requests.rs`; `pages/admin/billing/Request.tsx`; `components/SubscriptionNotice.tsx`; `tests/invoice_requests.rs` |
 
-Jumlah test setelah patch 8: 138 (129 setelah patch 7, ditambah 9 di `tenant_management.rs`). Setelah patch 7: 129 (121 setelah patch 6, ditambah 8 di `expiry.rs`). Setelah patch 6: 121 (108 setelah patch 5, ditambah 13 di `payment_review.rs`). Test lama yang memakai
+Jumlah test setelah patch 9: 157 (138 ditambah 19 di `invoice_requests.rs`). Setelah patch 8: 138 (129 setelah patch 7, ditambah 9 di `tenant_management.rs`). Setelah patch 7: 129 (121 setelah patch 6, ditambah 8 di `expiry.rs`). Setelah patch 6: 121 (108 setelah patch 5, ditambah 13 di `payment_review.rs`). Test lama yang memakai
 `/kasir` memberi tenantnya subscription lewat `Subscription::factory()`.
 
 Patch 2 mengubah migrasi `create_plans_table` sebelum dirilis, sehingga database lokal yang lebih lama harus dibuat ulang
@@ -125,6 +126,22 @@ dengan `laravel migrate:fresh --seed`. Patch 6 hanya menambah migrasi baru dan m
 - **D32 Dashboard:** status langganan tiap tenant dihitung server dengan `TenantAccess` (aktif, trial, masa tenggang,
   berakhir, belum berlangganan, ditangguhkan) dan kartu ringkasan menghitung dari data itu; pembayaran yang menunggu dan
   invoice belum dibayar muncul sebagai tautan. `TenantAccess` kini membawa `plan_name`.
+- **D33 Tenant meminta invoice** (`/admin/billing/invoices/create`, hanya admin tenant): boleh memilih paket aktif mana pun,
+  bulanan atau tahunan (tahunan menagih `YEARLY_MONTHS_CHARGED` bulan; halaman menampilkan nominal dari server lewat
+  `actions::amount_for`). Tenant selalu dari user yang login, bukan dari form (D3). Satu tenant hanya punya satu invoice
+  `unpaid`: `actions::request_invoice` mengunci baris tenant (`select ... for update`) di dalam transaksi, lalu bila sudah ada
+  invoice belum dibayar, tenant diarahkan ke invoice itu, bukan membuat yang kedua. Aturan ini hanya untuk jalur tenant:
+  Super Admin tetap boleh menerbitkan lebih dari satu, dan tidak ada indeks unik di database. Tenant yang langganannya sudah
+  berakhir tetap boleh meminta (`Needs::Billing`); tenant `suspended` tidak (D18). Kalau rekening platform belum diisi,
+  tenant melihat "Pembayaran belum bisa diproses. Hubungi Empatra." dan tidak ada invoice yang terbit.
+- **D34 Tenant membatalkan invoice** (`DELETE /admin/billing/{invoice}`): hanya invoice `unpaid` miliknya yang tidak punya bukti
+  berstatus `submitted` (aturan D27, kini satu fungsi `actions::void_invoice` untuk Super Admin dan tenant; baris invoice
+  dikunci selama pemeriksaan). Bukti yang ditolak tidak menghalangi. Invoice yang lewat jatuh tempo tetapi belum di-expire job
+  tetap bisa dibatalkan. Invoice tenant lain adalah 404, tanpa perubahan dan tanpa audit.
+- **D35 Audit `invoice.issued` dan `invoice.voided` selalu aksi platform** (`record_for_platform`, `tenant_id` baris audit
+  kosong, id tenant di `details`), karena `AuditLog::record` mengambil `tenant_id` dari context dan akan ditolak kebijakan insert
+  jika dipanggil oleh admin tenant di production (D24). `details` membawa `requested_by_tenant` atau `voided_by_tenant`. Untuk
+  Super Admin hasilnya sama dengan sebelumnya.
 - **D24 Audit untuk aksi tenant atas tabel platform:** role runtime tidak punya pengaturan tenant di luar `within_tenant`,
   sehingga baris audit ber-`tenant_id` ditolak kebijakan insert di production. Untuk aksi seperti `payment.submitted`
   dipakai `AuditLog::record_for_platform` (baris platform, id tenant di `details`). Lokal dan test berjalan sebagai
@@ -157,6 +174,13 @@ serta halaman Pembayaran Super Admin (periksa, tolak, setujui).
 5. Penyimpanan bukti, cron, dan worker di production: lihat `docs/production-notes.md`.
 6. Pembacaan `subscriptions` dan tabel platform lain oleh role `empatra_runtime` di production (tanpa RLS) belum diuji
    dengan aplikasi; masuk uji asap staging.
+7. Patch 9: halaman permintaan invoice, tombol batal, dan banner baru belum diuji di browser. Kunci baris tenant di
+   `request_invoice` belum dibuktikan oleh test dua koneksi (test berjalan dalam satu transaksi); logika "satu invoice belum
+   dibayar" dan pengalihan ke invoice yang ada sudah diuji. Audit tenant (`invoice.issued`, `invoice.voided`) hanya terbukti
+   bentuk barisnya; penerimaan oleh kebijakan insert dengan role `empatra_runtime` masuk uji asap staging.
+8. Celah lama yang terlihat di patch 9: `submit_payment` memeriksa status invoice di luar transaksi dan tanpa kunci, jadi bukti
+   yang dikirim tepat saat invoice dibatalkan bisa menempel pada invoice `voided`. Kecil kemungkinannya dan tidak mengubah
+   subscription (persetujuan menolak invoice yang bukan `unpaid`, D25); dibereskan bila disetujui.
 
 ## 5. Pemeriksaan akhir terhadap blueprint (12 Desember 2026)
 
@@ -179,10 +203,10 @@ menemukan celah berikut.
 | 5.2 Tambah masa trial, akhiri trial | **Celah** | Hanya bisa memulai trial. |
 | 5.3 Trial 14 hari, manual, tanpa perpanjangan sendiri, data tidak dihapus, pembatasan setelah tenggang | Selesai | D15, D17, D18. |
 | 5.3 Tentukan tanggal mulai trial | **Celah** | Trial selalu mulai saat dibuat. |
-| 5.3 Setelah trial, tenant diarahkan ke proses berlangganan | **Celah** | Banner hanya menyuruh menghubungi Empatra; tenant belum bisa meminta invoice sendiri. |
+| 5.3 Setelah trial, tenant diarahkan ke proses berlangganan | Selesai (patch 9) | Banner memuat tombol "Perpanjang atau pilih paket". |
 | 5.4 Paket dapat dikonfigurasi, snapshot saat subscription dibuat | Selesai | Batas gudang, kasir, dan penyimpanan ditunda (D9). |
 | 5.4 Batas paket (outlet, user, produk) | Ditunda | Tersimpan di subscription, tetapi belum ditegakkan karena belum ada outlet, user, dan produk yang dibuat tenant (Phase 3). |
-| 5.5 Tenant memilih paket atau meminta perpanjangan | **Celah** | Sama dengan celah di atas; invoice hanya dibuat Super Admin. |
+| 5.5 Tenant memilih paket atau meminta perpanjangan | Selesai (patch 9) | D33, D34. |
 | 5.5 Invoice (nomor, paket, periode, nominal, instruksi), unggah bukti, verifikasi, aktivasi, audit | Selesai | D19 sampai D27. |
 | Definition of Done: keadaan error | Sebagian | Pesan validasi masih berbahasa Inggris; kesalahan 402 dan 409 memakai halaman galat bawaan. |
 
@@ -191,7 +215,7 @@ Yang sengaja tidak dikerjakan di Phase 2: status `draft` dan `partially_paid` (D
 
 ## 6. Patch berikutnya
 
-9. **Tenant meminta invoice sendiri** (menutup celah terbesar): admin tenant memilih paket dan periode di halaman tagihan,
+9. ~~**Tenant meminta invoice sendiri**~~ Selesai (D33 sampai D35). Rencana awal: admin tenant memilih paket dan periode di halaman tagihan,
    sistem menerbitkan invoice dengan `issue_invoice`, dibatasi satu invoice belum dibayar per tenant, audit sebagai aksi
    platform (D24). Banner "hubungi Empatra" berganti dengan tombol "Perpanjang atau pilih paket".
 10. **Melengkapi dashboard dan manajemen tenant:** subscription yang akan berakhir, MRR, halaman riwayat aktivitas platform

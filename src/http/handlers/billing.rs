@@ -70,6 +70,10 @@ pub async fn show(user: Authenticated<User>, Params(id): Params<u64>) -> laravel
         .iter()
         .any(|payment| matches!(payment.status, PaymentStatus::Submitted | PaymentStatus::Verified));
     let can_pay = invoice.status == InvoiceStatus::Unpaid && !waiting_or_accepted;
+    let waiting_for_review = payments
+        .iter()
+        .any(|payment| payment.status == PaymentStatus::Submitted);
+    let can_cancel = invoice.status == InvoiceStatus::Unpaid && !waiting_for_review;
 
     Ok(inertia::render(
         "admin/billing/Show",
@@ -80,6 +84,7 @@ pub async fn show(user: Authenticated<User>, Params(id): Params<u64>) -> laravel
             "invoice" => invoice,
             "payments" => payments,
             "canPay" => can_pay,
+            "canCancel" => can_cancel,
         },
     ))
 }
@@ -122,7 +127,7 @@ async fn context() -> laravel::Result<(Tenant, TenantAccess)> {
 }
 
 /// An invoice of another tenant is a `404`, the same as one that does not exist.
-async fn tenant_invoice(tenant_id: u64, id: u64) -> laravel::Result<Invoice> {
+pub(super) async fn tenant_invoice(tenant_id: u64, id: u64) -> laravel::Result<Invoice> {
     Invoice::query()
         .filter(Invoice::id.eq(id) & Invoice::tenant_id.eq(tenant_id))
         .first_or_fail()

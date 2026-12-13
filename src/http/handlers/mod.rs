@@ -2,6 +2,7 @@ pub mod areas;
 pub mod auth;
 pub mod billing;
 pub mod dashboard;
+pub mod invoice_requests;
 pub mod invoices;
 pub mod payments;
 pub mod plans;

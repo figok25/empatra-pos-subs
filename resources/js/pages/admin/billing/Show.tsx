@@ -1,4 +1,4 @@
-import { Link, useForm } from '@inertiajs/react';
+import { Link, router, useForm } from '@inertiajs/react';
 import type { FormEvent } from 'react';
 import AdminLayout from '../../../layouts/AdminLayout';
 import { formatDate, invoiceStatusLabel, paymentStatusLabel, periodLabel } from '../../../lib/labels';
@@ -15,14 +15,21 @@ interface Props {
     invoice: Invoice;
     payments: Payment[];
     canPay: boolean;
+    canCancel: boolean;
 }
 
-export default function Show({ name, tenant, status, access, invoice, payments, canPay }: Props) {
+export default function Show({ name, tenant, status, access, invoice, payments, canPay, canCancel }: Props) {
     const form = useForm<{ proof: File | null; note: string }>({ proof: null, note: '' });
 
     function submit(event: FormEvent) {
         event.preventDefault();
         form.post(`/admin/billing/${invoice.id}/payments`, { forceFormData: true });
+    }
+
+    function cancel() {
+        if (window.confirm(`Batalkan invoice ${invoice.number}?`)) {
+            router.delete(`/admin/billing/${invoice.id}`);
+        }
     }
 
     return (
@@ -83,6 +90,16 @@ export default function Show({ name, tenant, status, access, invoice, payments, 
                         </div>
                     ))}
                 </section>
+            )}
+
+            {canCancel && (
+                <button
+                    type="button"
+                    onClick={cancel}
+                    className="mt-6 rounded-md border border-red-300 px-3 py-2 text-sm font-medium text-red-700"
+                >
+                    Batalkan invoice
+                </button>
             )}
 
             {canPay && (

@@ -9,17 +9,32 @@ import type { Payment } from '../../../types/payment';
 interface Props {
     name: string;
     tenant: string;
+    status?: string | null;
     access: Access;
     invoices: Invoice[];
     payments: Payment[];
 }
 
-export default function Index({ name, tenant, access, invoices, payments }: Props) {
+export default function Index({ name, tenant, status, access, invoices, payments }: Props) {
     const latestPayment = (invoice: Invoice) => payments.find((payment) => payment.invoice_id === invoice.id);
 
     return (
         <AdminLayout tenant={tenant} name={name} access={access}>
-            <h1 className="text-lg font-semibold">Tagihan</h1>
+            <div className="flex items-center justify-between gap-3">
+                <h1 className="text-lg font-semibold">Tagihan</h1>
+                <Link
+                    href="/admin/billing/invoices/create"
+                    className="rounded-md bg-zinc-900 px-3 py-2 text-sm font-medium text-white"
+                >
+                    Perpanjang atau pilih paket
+                </Link>
+            </div>
+
+            {status && (
+                <p role="status" className="mt-4 rounded-md bg-green-50 px-3 py-2 text-sm text-green-800">
+                    {status}
+                </p>
+            )}
 
             {invoices.length === 0 ? (
                 <p className="mt-4 text-sm text-zinc-600">Belum ada tagihan.</p>
