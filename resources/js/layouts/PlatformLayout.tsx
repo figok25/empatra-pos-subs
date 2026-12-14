@@ -1,4 +1,5 @@
 import { Link, usePage } from '@inertiajs/react';
+import FlashError from '../components/FlashError';
 import type { ReactNode } from 'react';
 import LogoutButton from '../components/LogoutButton';
 
@@ -47,7 +48,10 @@ export default function PlatformLayout({ name, children }: Props) {
                 </div>
             </header>
 
-            <main className="mx-auto w-full max-w-5xl flex-1 p-4 md:p-6">{children}</main>
+            <main className="mx-auto w-full max-w-5xl flex-1 p-4 md:p-6">
+                <FlashError />
+                {children}
+            </main>
         </div>
     );
 }

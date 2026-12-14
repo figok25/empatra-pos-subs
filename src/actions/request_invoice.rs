@@ -1,8 +1,8 @@
-use laravel::db::{self, col};
+use laravel::db;
 use laravel::errors::Status;
-use laravel::prelude::*;
 
 use crate::actions::issue_invoice;
+use crate::actions::lock::lock_tenant;
 use crate::models::{BillingPeriod, Invoice, InvoiceStatus, Plan, PlatformSetting, Tenant, User};
 
 #[derive(Debug, thiserror::Error, Status)]
@@ -28,12 +28,7 @@ pub async fn request_invoice(
     period: BillingPeriod,
 ) -> laravel::Result<Requested> {
     db::transaction(async |_| {
-        db::table("tenants")
-            .filter(col("id").eq(tenant.id as i64))
-            .lock_for_update()
-            .value::<i64>("id")
-            .await?
-            .or_abort(404)?;
+        lock_tenant(tenant.id).await?;
 
         let unpaid = Invoice::query()
             .filter(Invoice::tenant_id.eq(tenant.id) & Invoice::status.eq(InvoiceStatus::Unpaid))

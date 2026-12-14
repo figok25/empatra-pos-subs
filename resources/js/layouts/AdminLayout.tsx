@@ -1,4 +1,5 @@
 import { Link, usePage } from '@inertiajs/react';
+import FlashError from '../components/FlashError';
 import type { ReactNode } from 'react';
 import LogoutButton from '../components/LogoutButton';
 import SubscriptionNotice from '../components/SubscriptionNotice';
@@ -54,6 +55,7 @@ export default function AdminLayout({ tenant, name, access, children }: Props) {
                 </header>
 
                 <main className="flex-1 p-4 md:p-6">
+                    <FlashError />
                     {access && <SubscriptionNotice access={access} />}
                     {children}
                 </main>

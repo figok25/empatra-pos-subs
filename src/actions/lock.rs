@@ -15,3 +15,16 @@ pub(crate) async fn lock_invoice(id: u64) -> laravel::Result<()> {
 
     Ok(())
 }
+
+/// Locks a tenant row until the surrounding transaction ends, so two requests that concern the same tenant (such as
+/// two invoice requests from a double click) take turns.
+pub(crate) async fn lock_tenant(id: u64) -> laravel::Result<()> {
+    db::table("tenants")
+        .filter(col("id").eq(id as i64))
+        .lock_for_update()
+        .value::<i64>("id")
+        .await?
+        .or_abort(404)?;
+
+    Ok(())
+}

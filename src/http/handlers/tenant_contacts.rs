@@ -10,7 +10,7 @@ use crate::models::{AreaPolicy, AuditLog, Tenant, User};
 
 #[laravel::input]
 pub struct UpdateContact {
-    #[validate(regex(r"\A\+?[0-9][0-9 \-]{5,18}\z"))]
+    #[validate(regex(r"\A\+?[0-9][0-9 \-]{5,18}\z").message("Format :attribute tidak valid."), label = "telepon pemilik")]
     owner_phone: Option<String>,
 }
 

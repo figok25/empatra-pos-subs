@@ -19,7 +19,7 @@ Status per 14 Desember 2026, setelah Phase 2 patch 10.
   (`ExpireOverdue`) dijadwalkan `19:00` UTC, yaitu 02:00 WIB (UTC+7, tanpa daylight saving). Kalau server mati pada jam itu,
   job tidak jalan malam itu, dan itu aman: akses tenant dihitung dari tanggal, bukan dari status yang dirapikan job, dan job
   boleh diulang kapan saja (`./empatra-pos billing:expire` mengirimnya ke antrean sekarang).
-- Tugas contoh `inspire` (tiap jam) masih terdaftar di `src/console/mod.rs`; tidak berguna di production.
+- Tugas contoh `inspire` sudah dihapus; satu-satunya jadwal adalah `billing:expire`.
 - Daftar jadwal dan waktu berikutnya: `./empatra-pos schedule:list` (kolom waktu dalam UTC).
 
 ## 2. Lingkungan
@@ -102,7 +102,7 @@ Wajib dijalankan dengan role database production (`empatra_runtime`), karena han
 ## 7. Belum ada atau belum diputuskan
 
 - Notifikasi (email atau WhatsApp) ke tenant untuk invoice baru, pembayaran disetujui atau ditolak, dan langganan hampir habis.
-- Pesan validasi dari framework masih berbahasa Inggris.
+- Aturan validasi yang belum dipakai aplikasi masih berpesan Inggris; tambahkan `.message(...)` Indonesia saat memakainya.
 - Daftar tenant tidak berhalaman; invoice dan pembayaran dibatasi 100 sampai 200 baris terbaru.
 - Pembatasan laju unggahan, pemindaian antivirus, dan kebijakan retensi bukti.
 - Runbook backup dan restore (database dan `storage`), serta rotasi `APP_KEY`.

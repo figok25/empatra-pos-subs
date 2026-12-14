@@ -19,8 +19,9 @@ bagian 7. Titik mulai dan daftar patch ada di `docs/phase-1-report.md` bagian 5.
 | 9 | Tenant meminta invoice sendiri di `/admin/billing` (pilih paket aktif dan periode), membatalkan invoice miliknya yang belum dibayar; banner "hubungi Empatra" diganti tombol "Perpanjang atau pilih paket"; audit `issue_invoice` dan pembatalan menjadi aksi platform | `src/actions/request_invoice.rs`, `void_invoice.rs`; `handlers/invoice_requests.rs`; `pages/admin/billing/Request.tsx`; `components/SubscriptionNotice.tsx`; `tests/invoice_requests.rs` |
 | 10 | Dashboard (MRR, subscription yang akan berakhir), halaman riwayat aktivitas platform, telepon dan email pemilik, jumlah user dan pembayaran di halaman tenant, tanggal mulai trial, tambah dan akhiri trial | `actions/extend_trial.rs`, `handlers/trials.rs`, `trial_extensions.rs`, `tenant_contacts.rs`, `activity.rs`; migrasi `owner_phone` dan kebijakan baca audit; `pages/platform/activity/Index.tsx`; `tests/trial_management.rs`, `tenant_contacts.rs`, `platform_overview.rs` |
 | 10.1 | Integritas invoice dan bukti: invoice dikunci saat dikirim, disetujui, ditolak, dibatalkan, atau di-expire; bukti yang tersangkut pada invoice yang tidak lagi `unpaid` bisa ditolak lewat halaman yang jelas; galat trial menjadi pesan di formulir | `actions/lock.rs`, `submit_payment.rs`, `review_payment.rs`, `void_invoice.rs`, `expire_overdue.rs`; `pages/platform/payments/Show.tsx`; `tests/invoice_integrity.rs` |
+| 11 | Pesan validasi dan halaman galat berbahasa Indonesia; galat 409 dan 422 dari formulir kembali ke halaman dengan alasannya; satu invoice belum dibayar per tenant untuk Super Admin juga; tugas contoh `inspire` dihapus | `handlers/*.rs` (atribut `#[validate]`), `app.rs`, `pages/Error.tsx`, `components/FlashError.tsx`, `actions/issue_invoice.rs`; `tests/messages_and_errors.rs` |
 
-Jumlah test setelah patch 10.1: 189 (184 ditambah 5 di `invoice_integrity.rs`). Setelah patch 10: 184 (157 ditambah 27: 11 di `trial_management.rs`, 5 di `tenant_contacts.rs`, 11 di `platform_overview.rs`). Setelah patch 9: 157 (138 ditambah 19 di `invoice_requests.rs`). Setelah patch 8: 138 (129 setelah patch 7, ditambah 9 di `tenant_management.rs`). Setelah patch 7: 129 (121 setelah patch 6, ditambah 8 di `expiry.rs`). Setelah patch 6: 121 (108 setelah patch 5, ditambah 13 di `payment_review.rs`). Test lama yang memakai
+Jumlah test setelah patch 11: 197 (189 ditambah 8 di `messages_and_errors.rs`). Setelah patch 10.1: 189 (184 ditambah 5 di `invoice_integrity.rs`). Setelah patch 10: 184 (157 ditambah 27: 11 di `trial_management.rs`, 5 di `tenant_contacts.rs`, 11 di `platform_overview.rs`). Setelah patch 9: 157 (138 ditambah 19 di `invoice_requests.rs`). Setelah patch 8: 138 (129 setelah patch 7, ditambah 9 di `tenant_management.rs`). Setelah patch 7: 129 (121 setelah patch 6, ditambah 8 di `expiry.rs`). Setelah patch 6: 121 (108 setelah patch 5, ditambah 13 di `payment_review.rs`). Test lama yang memakai
 `/kasir` memberi tenantnya subscription lewat `Subscription::factory()`.
 
 Patch 2 mengubah migrasi `create_plans_table` sebelum dirilis, sehingga database lokal yang lebih lama harus dibuat ulang
@@ -144,6 +145,20 @@ dengan `laravel migrate:fresh --seed`. Patch 6 hanya menambah migrasi baru dan m
   masa tenggang), diurutkan yang paling dekat. MRR adalah jumlah harga bulanan snapshot subscription `active` yang masih
   berjalan, tanpa trial. Subscription tahunan dihitung dengan harga bulanan penuh padahal tenant membayar 10 bulan untuk 12,
   jadi angkanya sedikit lebih tinggi dari pendapatan tunai; labelnya "harga paket".
+- **D41 Satu invoice belum dibayar per tenant, siapa pun penerbitnya:** `actions::issue_invoice` mengunci baris tenant lalu memeriksa
+  invoice `unpaid` di bawah kunci itu. Kalau ada, hasilnya 409 dengan nomor invoice-nya (Super Admin) atau pengalihan ke invoice
+  itu (tenant, lewat `request_invoice`). Klik ganda tidak bisa menerbitkan dua invoice. Tidak ada indeks unik di database: data
+  lama boleh punya lebih dari satu invoice `unpaid`, dan semua jalur penulisan lewat `issue_invoice`.
+- **D42 Pesan validasi:** crate 0.2.0 tidak punya berkas bahasa atau pengaturan locale; pesan bawaannya Inggris dan hanya bisa diganti
+  per kolom (`label`), per aturan (`.message("...")`), dan per tipe (`invalid`). Makro `#[validate]` hanya menerima teks literal,
+  jadi kalimat Indonesia ditulis langsung di setiap atribut (`:Attribute` dan `:max` tetap dipakai) dan tiap kolom diberi `label`
+  Indonesia. Kolom atau aturan baru harus mengikuti pola yang sama; test `messages_and_errors.rs` memeriksa sebagian pesannya.
+  Aturan yang tidak dipakai aplikasi (misalnya `in`, `url`) tetap berbahasa Inggris sampai ada yang memakainya.
+- **D43 Galat bagi pengguna:** halaman galat Inertia (`pages/Error.tsx`) berbahasa Indonesia untuk 401, 402, 403, 404, 409, 419, 422, 429, 500,
+  dan 503, dengan tombol Kembali dan Ke beranda. Pesan bawaan framework hanya berupa frasa Inggris ("Conflict"), jadi bila pesannya
+  hanya frasa itu, halaman memakai kalimat Indonesianya sendiri. Formulir yang ditolak dengan 409 atau 422 (permintaan Inertia
+  selain GET) dialihkan kembali (303) dengan alasan di spanduk merah (`flashError`), memakai pesan dari galat domain
+  (`#[error("...")]`); status tanpa pesan sendiri mendapat kalimat umum. Tanpa header Inertia (API, uji) statusnya tetap.
 - **D40 Integritas invoice dan bukti:** setiap aksi yang mengubah invoice atau menilai bukti untuk invoice itu (`submit_payment`,
   `approve_payment`, `reject_payment`, `void_invoice`, `expire_overdue`) mengunci baris invoice (`actions::lock::lock_invoice`),
   lalu membaca ulang invoice dan buktinya sebelum memutuskan. Dua aksi yang bersamaan jadi bergantian: bukti tidak bisa masuk ke
@@ -162,8 +177,7 @@ dengan `laravel migrate:fresh --seed`. Patch 6 hanya menambah migrasi baru dan m
   bulanan atau tahunan (tahunan menagih `YEARLY_MONTHS_CHARGED` bulan; halaman menampilkan nominal dari server lewat
   `actions::amount_for`). Tenant selalu dari user yang login, bukan dari form (D3). Satu tenant hanya punya satu invoice
   `unpaid`: `actions::request_invoice` mengunci baris tenant (`select ... for update`) di dalam transaksi, lalu bila sudah ada
-  invoice belum dibayar, tenant diarahkan ke invoice itu, bukan membuat yang kedua. Aturan ini hanya untuk jalur tenant:
-  Super Admin tetap boleh menerbitkan lebih dari satu, dan tidak ada indeks unik di database. Tenant yang langganannya sudah
+  invoice belum dibayar, tenant diarahkan ke invoice itu, bukan membuat yang kedua. Sejak patch 11 aturan ini berlaku untuk semua penerbit (D41), tanpa indeks unik di database. Tenant yang langganannya sudah
   berakhir tetap boleh meminta (`Needs::Billing`); tenant `suspended` tidak (D18). Kalau rekening platform belum diisi,
   tenant melihat "Pembayaran belum bisa diproses. Hubungi Empatra." dan tidak ada invoice yang terbit.
 - **D34 Tenant membatalkan invoice** (`DELETE /admin/billing/{invoice}`): hanya invoice `unpaid` miliknya yang tidak punya bukti
@@ -201,8 +215,7 @@ serta halaman Pembayaran Super Admin (periksa, tolak, setujui).
 2. Halaman detail tenant (tangguhkan, aktifkan, beri trial) dan ringkasan di dashboard belum diuji di browser.
 3. Jam penjadwalan (`schedule:run` pada pukul 02:00) belum diamati; job, perintah, dan worker database sungguhan sudah
    diuji (lihat D28).
-4. Pesan error validasi dari framework masih berbahasa Inggris (misalnya "The proof field must be a file of type..."),
-   padahal antarmukanya berbahasa Indonesia. Perlu patch kecil sendiri setelah memeriksa dukungan terjemahan framework.
+4. ~~Pesan validasi berbahasa Inggris~~ Ditangani di patch 11 (D42); aturan yang belum dipakai aplikasi tetap Inggris.
 5. Penyimpanan bukti, cron, dan worker di production: lihat `docs/production-notes.md`.
 6. Pembacaan `subscriptions` dan tabel platform lain oleh role `empatra_runtime` di production (tanpa RLS) belum diuji
    dengan aplikasi; masuk uji asap staging.
@@ -244,7 +257,7 @@ menemukan celah berikut.
 | 5.4 Batas paket (outlet, user, produk) | Ditunda | Tersimpan di subscription, tetapi belum ditegakkan karena belum ada outlet, user, dan produk yang dibuat tenant (Phase 3). |
 | 5.5 Tenant memilih paket atau meminta perpanjangan | Selesai (patch 9) | D33, D34. |
 | 5.5 Invoice (nomor, paket, periode, nominal, instruksi), unggah bukti, verifikasi, aktivasi, audit | Selesai | D19 sampai D27. |
-| Definition of Done: keadaan error | Sebagian | Pesan validasi masih berbahasa Inggris; kesalahan 402 dan 409 memakai halaman galat bawaan. |
+| Definition of Done: keadaan error | Selesai (patch 11) | D42, D43. |
 
 Yang sengaja tidak dikerjakan di Phase 2: status `draft` dan `partially_paid` (D19), `subscription_histories` (D14), dan
 `attachments` generik (D22).
@@ -255,5 +268,5 @@ Yang sengaja tidak dikerjakan di Phase 2: status `draft` dan `partially_paid` (D
    sistem menerbitkan invoice dengan `issue_invoice`, dibatasi satu invoice belum dibayar per tenant, audit sebagai aksi
    platform (D24). Banner "hubungi Empatra" berganti dengan tombol "Perpanjang atau pilih paket".
 10. ~~**Melengkapi dashboard dan manajemen tenant**~~ Selesai (D36 sampai D39).
-11. **Perapian:** pesan validasi dan halaman galat berbahasa Indonesia, hapus tugas contoh `inspire`.
+11. ~~**Perapian**~~ Selesai (D41 sampai D43).
 12. **Uji asap staging** dengan role database production (`docs/production-notes.md` bagian 6), lalu Phase 3.

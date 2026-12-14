@@ -13,25 +13,18 @@ use crate::models::{AreaPolicy, AuditLog, Plan, User};
 
 #[laravel::input(fills = Plan)]
 pub struct StorePlan {
-    #[validate(required, max_length(255))]
+    #[validate(required.message(":Attribute wajib diisi."), max_length(255).message(":Attribute maksimal :max karakter."), label = "nama paket")]
     name: String,
     #[transform(lowercase)]
-    #[validate(
-        bail,
-        required,
-        min_length(2),
-        max_length(63),
-        regex(r"\A[a-z0-9]+(-[a-z0-9]+)*\z"),
-        unique(Plan::slug)
-    )]
+    #[validate(bail, required.message(":Attribute wajib diisi."), min_length(2).message(":Attribute minimal :min karakter."), max_length(63).message(":Attribute maksimal :max karakter."), regex(r"\A[a-z0-9]+(-[a-z0-9]+)*\z").message("Format :attribute tidak valid."), unique(Plan::slug).message(":Attribute sudah dipakai."), label = "slug paket")]
     slug: String,
-    #[validate(required, decimal(0, 2), min_value(0), max_value(100000000))]
+    #[validate(required.message(":Attribute wajib diisi."), decimal(0, 2).message(":Attribute maksimal 2 angka di belakang koma."), min_value(0).message(":Attribute minimal :min."), max_value(100000000).message(":Attribute maksimal :max."), invalid = ":Attribute tidak valid.", label = "harga")]
     price: Decimal,
-    #[validate(min_value(1), max_value(100000))]
+    #[validate(min_value(1).message(":Attribute minimal :min."), max_value(100000).message(":Attribute maksimal :max."), invalid = ":Attribute tidak valid.", label = "batas outlet")]
     max_outlets: Option<i32>,
-    #[validate(min_value(1), max_value(100000))]
+    #[validate(min_value(1).message(":Attribute minimal :min."), max_value(100000).message(":Attribute maksimal :max."), invalid = ":Attribute tidak valid.", label = "batas user")]
     max_users: Option<i32>,
-    #[validate(min_value(1), max_value(10000000))]
+    #[validate(min_value(1).message(":Attribute minimal :min."), max_value(10000000).message(":Attribute maksimal :max."), invalid = ":Attribute tidak valid.", label = "batas produk")]
     max_products: Option<i32>,
     #[serde(default)]
     has_members: bool,
@@ -45,15 +38,15 @@ pub struct StorePlan {
 
 #[laravel::input(fills = Plan)]
 pub struct UpdatePlan {
-    #[validate(required, max_length(255))]
+    #[validate(required.message(":Attribute wajib diisi."), max_length(255).message(":Attribute maksimal :max karakter."), label = "nama paket")]
     name: String,
-    #[validate(required, decimal(0, 2), min_value(0), max_value(100000000))]
+    #[validate(required.message(":Attribute wajib diisi."), decimal(0, 2).message(":Attribute maksimal 2 angka di belakang koma."), min_value(0).message(":Attribute minimal :min."), max_value(100000000).message(":Attribute maksimal :max."), invalid = ":Attribute tidak valid.", label = "harga")]
     price: Decimal,
-    #[validate(min_value(1), max_value(100000))]
+    #[validate(min_value(1).message(":Attribute minimal :min."), max_value(100000).message(":Attribute maksimal :max."), invalid = ":Attribute tidak valid.", label = "batas outlet")]
     max_outlets: Option<i32>,
-    #[validate(min_value(1), max_value(100000))]
+    #[validate(min_value(1).message(":Attribute minimal :min."), max_value(100000).message(":Attribute maksimal :max."), invalid = ":Attribute tidak valid.", label = "batas user")]
     max_users: Option<i32>,
-    #[validate(min_value(1), max_value(10000000))]
+    #[validate(min_value(1).message(":Attribute minimal :min."), max_value(10000000).message(":Attribute maksimal :max."), invalid = ":Attribute tidak valid.", label = "batas produk")]
     max_products: Option<i32>,
     #[serde(default)]
     has_members: bool,

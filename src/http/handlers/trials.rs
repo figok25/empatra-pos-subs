@@ -11,13 +11,13 @@ use crate::models::{AreaPolicy, Plan, Subscription, SubscriptionStatus, Tenant, 
 
 #[laravel::input]
 pub struct GrantTrial {
-    #[validate(required, exists(Plan::id, filter = Plan::is_active.eq(true)))]
+    #[validate(required.message(":Attribute wajib diisi."), exists(Plan::id, filter = Plan::is_active.eq(true)).message(":Attribute yang dipilih tidak valid."), invalid = ":Attribute tidak valid.", label = "paket")]
     plan_id: u64,
-    #[validate(required, min_value(1), max_value(90))]
+    #[validate(required.message(":Attribute wajib diisi."), min_value(1).message(":Attribute minimal :min."), max_value(90).message(":Attribute maksimal :max."), invalid = ":Attribute tidak valid.", label = "lama")]
     days: i32,
     /// How many days ago the trial began, for a tenant that really started earlier. Never in the future.
     #[serde(default)]
-    #[validate(min_value(0), max_value(30))]
+    #[validate(min_value(0).message(":Attribute minimal :min."), max_value(30).message(":Attribute maksimal :max."), invalid = ":Attribute tidak valid.", label = "tanggal mulai")]
     started_days_ago: i32,
 }
 

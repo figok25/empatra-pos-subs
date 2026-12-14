@@ -1,4 +1,5 @@
 import { Link } from '@inertiajs/react';
+import FlashError from '../components/FlashError';
 import type { ReactNode } from 'react';
 import LogoutButton from '../components/LogoutButton';
 
@@ -27,7 +28,10 @@ export default function CashierLayout({ tenant, name, role, children }: Props) {
                 </div>
             </header>
 
-            <main className="mx-auto w-full max-w-screen-2xl flex-1 p-4">{children}</main>
+            <main className="mx-auto w-full max-w-screen-2xl flex-1 p-4">
+                <FlashError />
+                {children}
+            </main>
         </div>
     );
 }

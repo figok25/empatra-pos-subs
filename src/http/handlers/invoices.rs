@@ -11,10 +11,11 @@ use crate::models::{AreaPolicy, BillingPeriod, Invoice, Plan, PlatformSetting, T
 
 #[laravel::input]
 pub struct StoreInvoice {
-    #[validate(required, exists(Tenant::id))]
+    #[validate(required.message(":Attribute wajib diisi."), exists(Tenant::id).message(":Attribute yang dipilih tidak valid."), invalid = ":Attribute tidak valid.", label = "tenant")]
     tenant_id: u64,
-    #[validate(required, exists(Plan::id, filter = Plan::is_active.eq(true)))]
+    #[validate(required.message(":Attribute wajib diisi."), exists(Plan::id, filter = Plan::is_active.eq(true)).message(":Attribute yang dipilih tidak valid."), invalid = ":Attribute tidak valid.", label = "paket")]
     plan_id: u64,
+    #[validate(invalid = ":Attribute tidak valid.", label = "periode")]
     period: BillingPeriod,
 }
 

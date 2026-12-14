@@ -12,13 +12,13 @@ use crate::models::{AreaPolicy, AuditLog, PlatformSetting, User};
 
 #[laravel::input(fills = PlatformSetting)]
 pub struct SaveSettings {
-    #[validate(required, max_length(100))]
+    #[validate(required.message(":Attribute wajib diisi."), max_length(100).message(":Attribute maksimal :max karakter."), label = "nama bank")]
     bank_name: String,
-    #[validate(required, max_length(40))]
+    #[validate(required.message(":Attribute wajib diisi."), max_length(40).message(":Attribute maksimal :max karakter."), label = "nomor rekening")]
     bank_account_number: String,
-    #[validate(required, max_length(150))]
+    #[validate(required.message(":Attribute wajib diisi."), max_length(150).message(":Attribute maksimal :max karakter."), label = "nama pemilik rekening")]
     bank_account_holder: String,
-    #[validate(max_length(1000))]
+    #[validate(max_length(1000).message(":Attribute maksimal :max karakter."), label = "catatan pembayaran")]
     payment_notes: Option<String>,
 }
 

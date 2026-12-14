@@ -12,9 +12,9 @@ use crate::models::User;
 #[validate(anyone)]
 pub struct Login {
     #[transform(lowercase)]
-    #[validate(required, email)]
+    #[validate(required.message(":Attribute wajib diisi."), email.message(":Attribute harus berupa alamat email yang valid."), label = "email")]
     email: String,
-    #[validate(required)]
+    #[validate(required.message(":Attribute wajib diisi."), label = "kata sandi")]
     password: Password,
     #[serde(default)]
     remember: bool,

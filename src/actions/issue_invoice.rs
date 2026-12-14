@@ -5,6 +5,7 @@ use laravel::numeric::Decimal;
 use laravel::prelude::*;
 use serde_json::json;
 
+use crate::actions::lock::lock_tenant;
 use crate::models::{AuditLog, BillingPeriod, Invoice, InvoiceStatus, Plan, PlatformSetting, Role, Tenant, User};
 
 /// Days a tenant has to pay before an invoice is due.
@@ -18,10 +19,15 @@ pub enum IssueInvoiceError {
     #[error("Isi rekening tujuan transfer di pengaturan platform sebelum membuat invoice.")]
     #[status(422)]
     NoBankAccount,
+    #[error("Tenant ini masih punya invoice yang belum dibayar ({number}). Bayar atau batalkan invoice itu dulu.")]
+    #[status(409)]
+    HasUnpaidInvoice { number: String },
 }
 
-/// Issues an unpaid invoice for `tenant` on `plan`. Call it inside a transaction: the invoice number is taken
-/// from a yearly counter in the same transaction, so a failure anywhere releases the number.
+/// Issues an unpaid invoice for `tenant` on `plan`. A tenant has at most one unpaid invoice, whoever asks: the
+/// tenant row is locked and the check made under the lock, so a double click cannot issue two. Call it inside a
+/// transaction: the invoice number is taken from a yearly counter in the same transaction, so a failure anywhere
+/// releases the number.
 pub async fn issue_invoice(
     actor: &User,
     tenant: &Tenant,
@@ -31,6 +37,15 @@ pub async fn issue_invoice(
     let bank = PlatformSetting::current()
         .await?
         .ok_or(IssueInvoiceError::NoBankAccount)?;
+
+    lock_tenant(tenant.id).await?;
+    let unpaid = Invoice::query()
+        .filter(Invoice::tenant_id.eq(tenant.id) & Invoice::status.eq(InvoiceStatus::Unpaid))
+        .first()
+        .await?;
+    if let Some(unpaid) = unpaid {
+        return Err(IssueInvoiceError::HasUnpaidInvoice { number: unpaid.number }.into());
+    }
 
     let issued_at = laravel::now();
     let due_at = issued_at.plus(DUE_DAYS.days());

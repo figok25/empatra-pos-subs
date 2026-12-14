@@ -129,8 +129,10 @@ async fn invoice_numbers_count_up_within_the_year(_app: Application) -> laravel:
     let plan = Plan::factory().create().await?;
     PlatformSetting::factory().create().await?;
 
+    let other = Tenant::factory().create().await?;
+
     let first = actions::issue_invoice(&super_admin, &tenant, &plan, BillingPeriod::Monthly).await?;
-    let second = actions::issue_invoice(&super_admin, &tenant, &plan, BillingPeriod::Monthly).await?;
+    let second = actions::issue_invoice(&super_admin, &other, &plan, BillingPeriod::Monthly).await?;
 
     assert_eq!(first.number, format!("INV-{}-000001", year()));
     assert_eq!(second.number, format!("INV-{}-000002", year()));

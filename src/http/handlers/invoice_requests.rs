@@ -16,8 +16,9 @@ use crate::models::{
 
 #[laravel::input]
 pub struct StoreInvoiceRequest {
-    #[validate(required, exists(Plan::id, filter = Plan::is_active.eq(true)))]
+    #[validate(required.message(":Attribute wajib diisi."), exists(Plan::id, filter = Plan::is_active.eq(true)).message(":Attribute yang dipilih tidak valid."), invalid = ":Attribute tidak valid.", label = "paket")]
     plan_id: u64,
+    #[validate(invalid = ":Attribute tidak valid.", label = "periode")]
     period: BillingPeriod,
 }
 
