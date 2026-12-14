@@ -11,10 +11,13 @@ interface Props {
     payment: Payment;
     invoice: Invoice;
     tenant: string;
+    canApprove: boolean;
 }
 
-export default function Show({ name, payment, invoice, tenant }: Props) {
-    const form = useForm({ reason: '' });
+export default function Show({ name, payment, invoice, tenant, canApprove }: Props) {
+    const form = useForm({
+        reason: canApprove ? '' : `Invoice sudah ${invoiceStatusLabel[invoice.status].toLowerCase()}.`,
+    });
     const waiting = payment.status === 'submitted';
 
     function approve() {
@@ -75,15 +78,25 @@ export default function Show({ name, payment, invoice, tenant }: Props) {
                 </a>
             </p>
 
+            {waiting && !canApprove && (
+                <p role="status" className="mt-6 max-w-md rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                    Invoice ini sudah {invoiceStatusLabel[invoice.status].toLowerCase()}, jadi bukti ini tidak bisa
+                    disetujui. Tolak bukti ini dengan alasan di bawah. Bila tenant sudah benar-benar transfer, hubungi
+                    tenant dan terbitkan invoice baru.
+                </p>
+            )}
+
             {waiting && (
                 <div className="mt-6 max-w-md space-y-4">
-                    <button
-                        type="button"
-                        onClick={approve}
-                        className="rounded-md bg-zinc-900 px-3 py-2 text-sm font-medium text-white"
-                    >
-                        Setujui pembayaran
-                    </button>
+                    {canApprove && (
+                        <button
+                            type="button"
+                            onClick={approve}
+                            className="rounded-md bg-zinc-900 px-3 py-2 text-sm font-medium text-white"
+                        >
+                            Setujui pembayaran
+                        </button>
+                    )}
 
                     <form onSubmit={reject} className="space-y-2 rounded-lg bg-white p-4 shadow-sm">
                         <label htmlFor="reason" className="text-sm font-medium">

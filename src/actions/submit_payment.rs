@@ -5,6 +5,7 @@ use laravel::model::create;
 use laravel::storage;
 use serde_json::json;
 
+use crate::actions::lock::lock_invoice;
 use crate::models::{AuditLog, Invoice, InvoiceStatus, PaymentStatus, PlatformPayment, User};
 
 #[derive(Debug, thiserror::Error, Status)]
@@ -25,20 +26,9 @@ pub async fn submit_payment(
     proof: UploadedFile,
     note: Option<String>,
 ) -> laravel::Result<PlatformPayment> {
-    if invoice.status != InvoiceStatus::Unpaid {
-        return Err(SubmitPaymentError::InvoiceNotPayable.into());
-    }
-
-    let open = PlatformPayment::query()
-        .filter(PlatformPayment::invoice_id.eq(invoice.id))
-        .filter(
-            PlatformPayment::status.eq(PaymentStatus::Submitted) | PlatformPayment::status.eq(PaymentStatus::Verified),
-        )
-        .first()
-        .await?;
-    if open.is_some() {
-        return Err(SubmitPaymentError::AlreadySubmitted.into());
-    }
+    // A quick look first, so a refused request does not store a file. The same checks run again below under the
+    // invoice lock, which is the one that counts.
+    ensure_payable(invoice).await?;
 
     let proof_name = proof.client_name().to_string();
     let proof_size = i32::try_from(proof.size()).unwrap_or(i32::MAX);
@@ -46,6 +36,10 @@ pub async fn submit_payment(
     let proof_path = proof.store(format!("billing-proofs/{}", invoice.tenant_id)).await?;
 
     let saved = db::transaction(async |_| {
+        lock_invoice(invoice.id).await?;
+        let invoice = Invoice::find_or_fail(invoice.id).await?;
+        ensure_payable(&invoice).await?;
+
         let payment = create!(PlatformPayment {
             invoice_id: invoice.id,
             tenant_id: invoice.tenant_id,
@@ -78,4 +72,24 @@ pub async fn submit_payment(
     }
 
     saved
+}
+
+/// The invoice must still be unpaid, with no proof waiting for review or already accepted.
+async fn ensure_payable(invoice: &Invoice) -> laravel::Result<()> {
+    if invoice.status != InvoiceStatus::Unpaid {
+        return Err(SubmitPaymentError::InvoiceNotPayable.into());
+    }
+
+    let open = PlatformPayment::query()
+        .filter(PlatformPayment::invoice_id.eq(invoice.id))
+        .filter(
+            PlatformPayment::status.eq(PaymentStatus::Submitted) | PlatformPayment::status.eq(PaymentStatus::Verified),
+        )
+        .first()
+        .await?;
+    if open.is_some() {
+        return Err(SubmitPaymentError::AlreadySubmitted.into());
+    }
+
+    Ok(())
 }

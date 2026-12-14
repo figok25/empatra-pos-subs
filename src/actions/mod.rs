@@ -1,6 +1,7 @@
 mod expire_overdue;
 mod extend_trial;
 mod issue_invoice;
+mod lock;
 mod request_invoice;
 mod review_payment;
 mod start_trial;

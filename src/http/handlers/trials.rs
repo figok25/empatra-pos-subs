@@ -3,7 +3,7 @@
 use laravel::auth::Authenticated;
 use laravel::db;
 use laravel::prelude::*;
-use laravel::validation::ValidatesRequest;
+use laravel::validation::{ValidatesRequest, invalid};
 
 use crate::actions;
 use crate::http::handlers::tenants::redirect_to_tenant;
@@ -44,6 +44,10 @@ pub async fn store(
     laravel::abort_unless(open.is_none(), 409)?;
 
     let plan = Plan::find_or_fail(form.plan_id).await?;
+
+    if form.days <= form.started_days_ago {
+        invalid!(days => "Trial dengan tanggal mulai itu sudah berakhir. Tambah lamanya atau pilih tanggal mulai yang lebih baru.");
+    }
 
     db::transaction(async |_| {
         actions::start_trial(&actor, &tenant, &plan, form.days, form.started_days_ago).await?;

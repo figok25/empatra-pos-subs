@@ -4,6 +4,7 @@ use laravel::db;
 use laravel::model::update;
 use serde_json::json;
 
+use crate::actions::lock::lock_invoice;
 use crate::models::{
     AuditLog, Invoice, InvoiceStatus, PaymentStatus, PlatformPayment, Subscription, SubscriptionStatus,
 };
@@ -32,7 +33,16 @@ pub async fn expire_overdue() -> laravel::Result<Expired> {
         let waiting = invoices_with_a_proof_waiting(&overdue).await?;
 
         let mut invoices = 0;
-        for mut invoice in overdue.into_iter().filter(|invoice| !waiting.contains(&invoice.id)) {
+        for invoice in overdue.into_iter().filter(|invoice| !waiting.contains(&invoice.id)) {
+            // A proof may have arrived, or the invoice been voided, since the list was read.
+            lock_invoice(invoice.id).await?;
+            let mut invoice = Invoice::find_or_fail(invoice.id).await?;
+            if invoice.status != InvoiceStatus::Unpaid
+                || !invoices_with_a_proof_waiting(&[invoice.clone()]).await?.is_empty()
+            {
+                continue;
+            }
+
             update!(invoice {
                 status: InvoiceStatus::Expired
             })

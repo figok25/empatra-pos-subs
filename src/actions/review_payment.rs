@@ -4,6 +4,7 @@ use laravel::model::{create, update};
 use laravel::prelude::*;
 use serde_json::json;
 
+use crate::actions::lock::lock_invoice;
 use crate::models::{
     AuditLog, Invoice, InvoiceStatus, PaymentStatus, PlatformPayment, Subscription, SubscriptionStatus, User,
 };
@@ -25,7 +26,7 @@ pub enum ReviewPaymentError {
 /// added to the new one, so paying early loses no days. A trial ends now and its remaining days are not carried.
 pub async fn approve_payment(actor: &User, payment_id: u64) -> laravel::Result<Subscription> {
     db::transaction(async |_| {
-        let mut payment = PlatformPayment::find_or_fail(payment_id).await?;
+        let mut payment = lock_payment_invoice(payment_id).await?;
         if payment.status != PaymentStatus::Submitted {
             return Err(ReviewPaymentError::NotWaiting.into());
         }
@@ -124,7 +125,7 @@ pub async fn approve_payment(actor: &User, payment_id: u64) -> laravel::Result<S
 /// proof.
 pub async fn reject_payment(actor: &User, payment_id: u64, reason: String) -> laravel::Result<()> {
     db::transaction(async |_| {
-        let mut payment = PlatformPayment::find_or_fail(payment_id).await?;
+        let mut payment = lock_payment_invoice(payment_id).await?;
         if payment.status != PaymentStatus::Submitted {
             return Err(ReviewPaymentError::NotWaiting.into());
         }
@@ -147,4 +148,13 @@ pub async fn reject_payment(actor: &User, payment_id: u64, reason: String) -> la
         .await
     })
     .await
+}
+
+/// Locks the invoice a payment belongs to, then reads the payment again. Approving and rejecting the same payment
+/// at once (two tabs, two admins) therefore take turns, and the second one sees the first one's result.
+async fn lock_payment_invoice(payment_id: u64) -> laravel::Result<PlatformPayment> {
+    let invoice_id = PlatformPayment::find_or_fail(payment_id).await?.invoice_id;
+    lock_invoice(invoice_id).await?;
+
+    PlatformPayment::find_or_fail(payment_id).await
 }

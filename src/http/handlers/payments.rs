@@ -8,7 +8,7 @@ use laravel::storage::{self, FileResponse};
 use laravel::validation::ValidatesRequest;
 
 use crate::actions;
-use crate::models::{AreaPolicy, Invoice, PlatformPayment, Tenant, User};
+use crate::models::{AreaPolicy, Invoice, InvoiceStatus, PaymentStatus, PlatformPayment, Tenant, User};
 
 #[laravel::input]
 pub struct RejectPayment {
@@ -45,10 +45,18 @@ pub async fn show(user: Authenticated<User>, payment: PlatformPayment) -> larave
 
     let invoice = Invoice::find_or_fail(payment.invoice_id).await?;
     let tenant = Tenant::find_or_fail(payment.tenant_id).await?;
+    // A proof can only be approved while its invoice is still unpaid; otherwise it can only be rejected.
+    let can_approve = payment.status == PaymentStatus::Submitted && invoice.status == InvoiceStatus::Unpaid;
 
     Ok(inertia::render(
         "platform/payments/Show",
-        props! { "name" => &user.name, "payment" => &payment, "invoice" => invoice, "tenant" => &tenant.name },
+        props! {
+            "name" => &user.name,
+            "payment" => &payment,
+            "invoice" => invoice,
+            "tenant" => &tenant.name,
+            "canApprove" => can_approve,
+        },
     ))
 }
 

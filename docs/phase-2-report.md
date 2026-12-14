@@ -18,8 +18,9 @@ bagian 7. Titik mulai dan daftar patch ada di `docs/phase-1-report.md` bagian 5.
 | 8 | Dashboard Super Admin (ringkasan dan status langganan yang benar) dan manajemen tenant: detail, tangguhkan, aktifkan kembali, beri trial; jadwal job disesuaikan ke WIB; catatan produksi | `handlers/tenants.rs`, `areas.rs`; `pages/platform/Dashboard.tsx`, `tenants/Show.tsx`; `TenantAccess` membawa nama paket; `tests/tenant_management.rs`; `docs/production-notes.md` |
 | 9 | Tenant meminta invoice sendiri di `/admin/billing` (pilih paket aktif dan periode), membatalkan invoice miliknya yang belum dibayar; banner "hubungi Empatra" diganti tombol "Perpanjang atau pilih paket"; audit `issue_invoice` dan pembatalan menjadi aksi platform | `src/actions/request_invoice.rs`, `void_invoice.rs`; `handlers/invoice_requests.rs`; `pages/admin/billing/Request.tsx`; `components/SubscriptionNotice.tsx`; `tests/invoice_requests.rs` |
 | 10 | Dashboard (MRR, subscription yang akan berakhir), halaman riwayat aktivitas platform, telepon dan email pemilik, jumlah user dan pembayaran di halaman tenant, tanggal mulai trial, tambah dan akhiri trial | `actions/extend_trial.rs`, `handlers/trials.rs`, `trial_extensions.rs`, `tenant_contacts.rs`, `activity.rs`; migrasi `owner_phone` dan kebijakan baca audit; `pages/platform/activity/Index.tsx`; `tests/trial_management.rs`, `tenant_contacts.rs`, `platform_overview.rs` |
+| 10.1 | Integritas invoice dan bukti: invoice dikunci saat dikirim, disetujui, ditolak, dibatalkan, atau di-expire; bukti yang tersangkut pada invoice yang tidak lagi `unpaid` bisa ditolak lewat halaman yang jelas; galat trial menjadi pesan di formulir | `actions/lock.rs`, `submit_payment.rs`, `review_payment.rs`, `void_invoice.rs`, `expire_overdue.rs`; `pages/platform/payments/Show.tsx`; `tests/invoice_integrity.rs` |
 
-Jumlah test setelah patch 10: 184 (157 ditambah 27: 11 di `trial_management.rs`, 5 di `tenant_contacts.rs`, 11 di `platform_overview.rs`). Setelah patch 9: 157 (138 ditambah 19 di `invoice_requests.rs`). Setelah patch 8: 138 (129 setelah patch 7, ditambah 9 di `tenant_management.rs`). Setelah patch 7: 129 (121 setelah patch 6, ditambah 8 di `expiry.rs`). Setelah patch 6: 121 (108 setelah patch 5, ditambah 13 di `payment_review.rs`). Test lama yang memakai
+Jumlah test setelah patch 10.1: 189 (184 ditambah 5 di `invoice_integrity.rs`). Setelah patch 10: 184 (157 ditambah 27: 11 di `trial_management.rs`, 5 di `tenant_contacts.rs`, 11 di `platform_overview.rs`). Setelah patch 9: 157 (138 ditambah 19 di `invoice_requests.rs`). Setelah patch 8: 138 (129 setelah patch 7, ditambah 9 di `tenant_management.rs`). Setelah patch 7: 129 (121 setelah patch 6, ditambah 8 di `expiry.rs`). Setelah patch 6: 121 (108 setelah patch 5, ditambah 13 di `payment_review.rs`). Test lama yang memakai
 `/kasir` memberi tenantnya subscription lewat `Subscription::factory()`.
 
 Patch 2 mengubah migrasi `create_plans_table` sebelum dirilis, sehingga database lokal yang lebih lama harus dibuat ulang
@@ -143,6 +144,14 @@ dengan `laravel migrate:fresh --seed`. Patch 6 hanya menambah migrasi baru dan m
   masa tenggang), diurutkan yang paling dekat. MRR adalah jumlah harga bulanan snapshot subscription `active` yang masih
   berjalan, tanpa trial. Subscription tahunan dihitung dengan harga bulanan penuh padahal tenant membayar 10 bulan untuk 12,
   jadi angkanya sedikit lebih tinggi dari pendapatan tunai; labelnya "harga paket".
+- **D40 Integritas invoice dan bukti:** setiap aksi yang mengubah invoice atau menilai bukti untuk invoice itu (`submit_payment`,
+  `approve_payment`, `reject_payment`, `void_invoice`, `expire_overdue`) mengunci baris invoice (`actions::lock::lock_invoice`),
+  lalu membaca ulang invoice dan buktinya sebelum memutuskan. Dua aksi yang bersamaan jadi bergantian: bukti tidak bisa masuk ke
+  invoice yang sedang dibatalkan, dan satu bukti tidak bisa disetujui dan ditolak sekaligus. Keadaan "bukti menunggu pada
+  invoice yang bukan `unpaid`" tidak bisa lagi terbentuk lewat aplikasi, tetapi bisa ada di data dari versi lama (invoice
+  dibatalkan sebelum aturan D27 ada). Bukti seperti itu tidak bisa disetujui (D25, 409), hanya ditolak; halaman bukti
+  menyembunyikan tombol setujui, menjelaskan alasannya, dan mengisi alasan penolakan standar. Menyetujui bukti pada invoice
+  yang sudah dibatalkan sengaja tidak didukung: uang yang sudah masuk diurus lewat invoice baru.
 - **D39 Riwayat aktivitas** (`/platform/activity`, hanya baca, 50 baris per halaman, filter awalan aksi dan tenant): hanya entri
   platform (`tenant_id` kosong). Filter tenant mencocokkan `details.tenant_id` atau subjek tenant itu sendiri. Kebijakan
   `audit_logs_select` tidak pernah meloloskan baris tanpa tenant, jadi di production role runtime akan melihat nol baris.
@@ -206,9 +215,8 @@ serta halaman Pembayaran Super Admin (periksa, tolak, setujui).
    platform), tetapi pembacaan dengan role `empatra_runtime` yang sebenarnya baru terbukti di uji asap staging. Kunci tenant
    dan invoice (`for update`) belum diuji dengan dua koneksi bersamaan. Konversi tanggal mulai trial di browser (selisih
    hari menurut kalender browser) belum dicoba di zona waktu lain selain WIB.
-9. Celah lama yang terlihat di patch 9: `submit_payment` memeriksa status invoice di luar transaksi dan tanpa kunci, jadi bukti
-   yang dikirim tepat saat invoice dibatalkan bisa menempel pada invoice `voided`. Kecil kemungkinannya dan tidak mengubah
-   subscription (persetujuan menolak invoice yang bukan `unpaid`, D25); dibereskan bila disetujui.
+9. ~~Celah `submit_payment` tanpa kunci~~ Ditutup di patch 10.1 (D40). Kunci baris belum diuji dengan dua koneksi bersamaan:
+   test hanya membuktikan urutan aksi dan keadaan akhir, bukan balapan sebenarnya.
 
 ## 5. Pemeriksaan akhir terhadap blueprint (12 Desember 2026)
 

@@ -95,7 +95,9 @@ Wajib dijalankan dengan role database production (`empatra_runtime`), karena han
 5. Tangguhkan lalu aktifkan kembali tenant; pastikan pengguna diblokir dan pulih.
 6. Jalankan `./empatra-pos billing:expire` dengan worker aktif; pastikan job selesai dan `failed_jobs` kosong.
 7. Restart dan deploy ulang; pastikan bukti dari langkah 3 masih bisa dibuka.
-8. Sebagai Super Admin buka `/platform/activity`; pastikan entri dari langkah 1 sampai 5 muncul (ini membuktikan kebijakan baca audit platform dengan role `empatra_runtime`), dan pastikan filter tenant dan awalan aksi bekerja.
+8. Cari bukti yang tersangkut (harus kosong; bila ada, tolak lewat halaman bukti):
+   `select p.id, p.status, i.number, i.status from platform_payments p join invoices i on i.id = p.invoice_id where p.status = 'submitted' and i.status <> 'unpaid';`
+9. Sebagai Super Admin buka `/platform/activity`; pastikan entri dari langkah 1 sampai 5 muncul (ini membuktikan kebijakan baca audit platform dengan role `empatra_runtime`), dan pastikan filter tenant dan awalan aksi bekerja.
 
 ## 7. Belum ada atau belum diputuskan
 

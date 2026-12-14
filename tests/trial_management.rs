@@ -60,7 +60,7 @@ async fn a_trial_that_would_already_be_over_is_refused(app: Application) -> lara
             ("started_days_ago", "10".to_string()),
         ])
         .await
-        .assert_status(422);
+        .assert_invalid(&["days"]);
 
     assert!(subscriptions_of(&tenant).await?.is_empty());
 

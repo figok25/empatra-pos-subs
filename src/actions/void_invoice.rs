@@ -1,9 +1,9 @@
-use laravel::db::{self, col};
+use laravel::db;
 use laravel::errors::Status;
 use laravel::model::update;
-use laravel::prelude::*;
 use serde_json::json;
 
+use crate::actions::lock::lock_invoice;
 use crate::models::{AuditLog, Invoice, InvoiceStatus, PaymentStatus, PlatformPayment, Role, User};
 
 #[derive(Debug, thiserror::Error, Status)]
@@ -21,12 +21,7 @@ pub enum VoidInvoiceError {
 /// is locked while the checks run.
 pub async fn void_invoice(actor: &User, invoice: &Invoice) -> laravel::Result<()> {
     db::transaction(async |_| {
-        db::table("invoices")
-            .filter(col("id").eq(invoice.id as i64))
-            .lock_for_update()
-            .value::<i64>("id")
-            .await?
-            .or_abort(404)?;
+        lock_invoice(invoice.id).await?;
 
         let mut invoice = Invoice::find_or_fail(invoice.id).await?;
         if invoice.status != InvoiceStatus::Unpaid {
