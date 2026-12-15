@@ -90,8 +90,9 @@ Wajib dijalankan dengan role database production (`empatra_runtime`), karena han
 Runbook lengkap, dengan nilai harapan dan tabel hasil, ada di `docs/staging-smoke-test.md`. SQL-nya dua skrip yang bisa
 dijalankan dengan `psql -f`: `docs/staging-checks-owner.sql` (sebagai pemilik, hanya membaca) dan
 `docs/staging-checks-runtime.sql` (sebagai role runtime, satu transaksi yang dibatalkan). Kedua skrip sudah dicoba pada
-database lokal dengan role runtime tiruan; hasilnya cocok dengan nilai harapan. Yang belum terbukti hanyalah menjalankannya
-di staging sungguhan.
+database lokal dengan role runtime tiruan; hasilnya cocok dengan nilai harapan. Skrip itu lalu dijalankan pemilik di staging tiruan (Windows, Laragon, role database production) pada 15 Desember 2026 dan
+lulus (`docs/staging-results-2026-12-15.md`). Yang belum terbukti hanyalah menjalankannya di server Linux sungguhan
+(`docs/final-test-checklist.md` butir 1).
 
 ## 7. Belum ada atau belum diputuskan
 
@@ -101,3 +102,4 @@ di staging sungguhan.
 - Pembatasan laju unggahan, pemindaian antivirus, dan kebijakan retensi bukti.
 - Runbook backup dan restore (database dan `storage`), serta rotasi `APP_KEY`.
 - Faktur pajak atau e-faktur tidak dibahas.
+- Uji menyeluruh akhir proyek: `docs/final-test-checklist.md`.

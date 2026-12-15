@@ -223,19 +223,18 @@ serta halaman Pembayaran Super Admin (periksa, tolak, setujui).
    diuji (lihat D28).
 4. ~~Pesan validasi berbahasa Inggris~~ Ditangani di patch 11 (D42); aturan yang belum dipakai aplikasi tetap Inggris.
 5. Penyimpanan bukti, cron, dan worker di production: lihat `docs/production-notes.md`.
-6. Pembacaan `subscriptions` dan tabel platform lain oleh role `empatra_runtime` di production (tanpa RLS) belum diuji
-   dengan aplikasi; masuk uji asap staging.
-7. Patch 9: halaman permintaan invoice, tombol batal, dan banner baru belum diuji di browser. Kunci baris tenant di
-   `request_invoice` belum dibuktikan oleh test dua koneksi (test berjalan dalam satu transaksi); logika "satu invoice belum
-   dibayar" dan pengalihan ke invoice yang ada sudah diuji. Audit tenant (`invoice.issued`, `invoice.voided`) hanya terbukti
-   bentuk barisnya; penerimaan oleh kebijakan insert dengan role `empatra_runtime` masuk uji asap staging.
-8. Patch 10: halaman aktivitas, dashboard, dan formulir trial di halaman tenant belum diuji di browser. Kebijakan
-   `audit_logs_platform_select` terbukti di test dengan role `empatra_app` (tanpa scope 0 baris, dengan scope hanya baris
-   platform), tetapi pembacaan dengan role `empatra_runtime` yang sebenarnya baru terbukti di uji asap staging. Kunci tenant
-   dan invoice (`for update`) belum diuji dengan dua koneksi bersamaan. Konversi tanggal mulai trial di browser (selisih
-   hari menurut kalender browser) belum dicoba di zona waktu lain selain WIB.
+6. ~~Pembacaan tabel platform oleh `empatra_runtime`~~ Terbukti di staging tiruan 15 Desember 2026 (B9 dan alur C berjalan sebagai role
+   runtime; lihat `docs/staging-results-2026-12-15.md`). Yang belum: server Linux sungguhan, masuk `docs/final-test-checklist.md` butir 1.
+7. ~~Patch 9: halaman permintaan invoice dan audit tenant~~ Diuji di browser oleh pemilik (13 Desember) dan penerimaan audit
+   `invoice.issued` oleh kebijakan insert dengan role `empatra_runtime` terbukti di staging tiruan. Kunci baris tenant dengan dua
+   koneksi bersamaan masih belum terbukti (checklist butir 2).
+8. ~~Patch 10: halaman aktivitas, dashboard, formulir trial~~ Diuji di browser oleh pemilik (14 Desember); kebijakan
+   `audit_logs_platform_select` terbukti dengan role `empatra_app` di test dan dengan `empatra_runtime` di staging tiruan (B3, B6, B8).
+   Yang tersisa: tanggal mulai trial di zona waktu lain (checklist butir 3) dan volume data besar (butir 4).
 9. ~~Celah `submit_payment` tanpa kunci~~ Ditutup di patch 10.1 (D40). Kunci baris belum diuji dengan dua koneksi bersamaan:
-   test hanya membuktikan urutan aksi dan keadaan akhir, bukan balapan sebenarnya.
+   test hanya membuktikan urutan aksi dan keadaan akhir, bukan balapan sebenarnya (checklist butir 2).
+10. Uji asap staging selesai (staging tiruan, 15 Desember 2026): kriteria yang menahan Phase 3 terpenuhi. Phase 2 selesai.
+    Uji menyeluruh ditunda ke akhir proyek oleh keputusan pemilik: `docs/final-test-checklist.md`.
 
 ## 5. Pemeriksaan akhir terhadap blueprint (12 Desember 2026)
 

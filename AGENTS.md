@@ -46,8 +46,10 @@ Baca sesuai urutan sebelum mengerjakan fitur baru:
    menambah kebutuhan operasional.
 6. `docs/staging-smoke-test.md` — runbook uji asap staging dan skrip SQL-nya.
 7. `docs/phase-3-proposal.md` — usulan pembukaan Phase 3 (Master Data) dan keputusan yang menunggu persetujuan.
-8. `docs/phase-0-report.md` — validasi framework dan cara kerja antar-sesi.
-9. `Empatra_POS_Blueprint_v1.md` — kebutuhan produk; keputusan di laporan mengalahkan blueprint.
+8. `docs/staging-results-2026-12-15.md` — hasil uji asap staging tiruan; menutup Phase 2.
+9. `docs/final-test-checklist.md` — uji menyeluruh akhir proyek; tambahkan butir bila ada yang belum terbukti dan ditunda.
+10. `docs/phase-0-report.md` — validasi framework dan cara kerja antar-sesi.
+11. `Empatra_POS_Blueprint_v1.md` — kebutuhan produk; keputusan di laporan mengalahkan blueprint.
 
 ## Skills
 

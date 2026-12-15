@@ -25,6 +25,9 @@ kasir ke outlet. Keluarannya: data dasar tenant siap dipakai. Tidak ada stok, tr
 
 Uji asap staging (`docs/staging-smoke-test.md`) lulus. Kegagalan A3 sampai A6 atau B3 sampai B8 menahan Phase 3.
 
+**Terpenuhi** pada 15 Desember 2026 (staging tiruan; `docs/staging-results-2026-12-15.md`). Uji menyeluruh di server sungguhan
+ditunda ke akhir proyek (`docs/final-test-checklist.md`); Phase 3 menambahkan butir ke daftar itu, tidak menunggunya.
+
 ## 4. Keputusan yang perlu dikonfirmasi
 
 1. **Pola tabel tenant.** Setiap tabel bisnis: `tenant_id` wajib, RLS aktif dan dipaksa, kebijakan select, insert, update, delete
