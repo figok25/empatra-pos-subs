@@ -46,7 +46,11 @@ order by indexname;
 select count(*) as migrations from migrations;
 
 \echo '== A9 jumlah baris audit platform, untuk dibandingkan dengan B3 (catat angkanya)'
-select count(*) as platform_rows, count(*) filter (where tenant_id is not null) as tenant_rows from audit_logs;
+\echo '   (pemilik pun tunduk pada RLS yang dipaksa; tanpa scope platform angkanya selalu 0)'
+begin;
+select set_config('app.scope', 'platform', true);
+select count(*) as platform_rows from audit_logs;
+rollback;
 
 \echo '== A10 bukti tersangkut (harapan: kosong)'
 select p.id as payment_id, p.status as payment, i.number, i.status as invoice

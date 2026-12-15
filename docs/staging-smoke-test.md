@@ -35,6 +35,7 @@ Skrip ini hanya membaca. Tiap blok mencetak judul dan nilai harapannya. Ringkasa
 | A6 | `empatra_runtime` punya `SELECT,INSERT,UPDATE,DELETE` pada semua tabel aplikasi (bukti default privileges bekerja) |
 | A7 | tiga indeks pengaman ada |
 | A8 | 16 migrasi |
+| A9 | angka jumlah baris audit platform (dipakai pembanding B3); bukan 0 bila aplikasi pernah menulis audit |
 | A10 sampai A13 | kosong (data konsisten; A11 boleh berisi data lama, catat) |
 | A14 | `failed_jobs = 0` |
 
@@ -51,7 +52,7 @@ adalah hasil yang diharapkan.
 |---|---|
 | B1 | `empatra_runtime`, super=f, bypassrls=f |
 | B2 | 0 baris terlihat tanpa scope |
-| B3 | `platform_rows` sama dengan angka A9, `tenant_rows_visible = 0` |
+| B3 | `platform_rows` sama dengan angka A9 (keduanya memakai scope platform), `tenant_rows_visible = 0` |
 | B4 | `INSERT 0 1` (baris platform boleh ditambah) |
 | B5 | `ERROR: new row violates row-level security policy for table "audit_logs"` |
 | B6 | `UPDATE 0`, `DELETE 0`, jumlah baris sebelum dan sesudah sama |
@@ -65,6 +66,15 @@ role runtime membaca dari tabel yang salah. Halaman Aktivitas akan kosong. Kirim
 ## C. Alur aplikasi, dengan pemeriksaan SQL sesudah tiap langkah
 
 Gunakan browser untuk langkah dan `psql` sebagai pemilik untuk pemeriksaannya.
+
+**Penting untuk setiap query ke `audit_logs`:** tabel ini memakai RLS yang dipaksa, dan itu berlaku juga untuk pemilik. Tanpa scope,
+`select ... from audit_logs` mengembalikan 0 baris, bukan galat, sehingga mudah disangka "tidak ada entri". Di sesi `psql` jalankan
+dulu satu kali:
+```sql
+set app.scope = 'platform';
+```
+Setelah itu query audit di bawah menampilkan entri platform (yang `tenant_id`-nya kosong). Kalau Anda memakai superuser lokal
+(`postgres`), RLS dilewati dan perintah itu tidak diperlukan.
 
 **C1. Pengaturan awal.** Sebagai Super Admin: isi rekening (`/platform/settings`), buat satu paket, buat tenant dengan trial 14 hari.
 Harapan di layar: tenant muncul di dashboard dengan trial berjalan.
