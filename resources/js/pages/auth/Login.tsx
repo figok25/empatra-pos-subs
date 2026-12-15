@@ -3,7 +3,12 @@ import { Form } from '@inertiajs/react';
 export default function Login() {
     return (
         <div className="flex min-h-screen items-center justify-center bg-zinc-50 px-6 text-zinc-800">
-            <Form action="/login" method="post" className="w-full max-w-sm space-y-4 rounded-lg bg-white p-6 shadow-sm">
+            <Form
+                action="/login"
+                method="post"
+                noValidate
+                className="w-full max-w-sm space-y-4 rounded-lg bg-white p-6 shadow-sm"
+            >
                 {({ errors, processing }) => (
                     <>
                         <h1 className="text-lg font-semibold">Masuk ke Empatra POS</h1>

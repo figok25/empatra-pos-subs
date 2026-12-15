@@ -16,7 +16,7 @@ pub struct SaveSettings {
     bank_name: String,
     #[validate(required.message(":Attribute wajib diisi."), max_length(40).message(":Attribute maksimal :max karakter."), label = "nomor rekening")]
     bank_account_number: String,
-    #[validate(required.message(":Attribute wajib diisi."), max_length(150).message(":Attribute maksimal :max karakter."), label = "nama pemilik rekening")]
+    #[validate(required.message(":Attribute wajib diisi."), max_length(150).message(":Attribute maksimal :max karakter."), label = "atas nama")]
     bank_account_holder: String,
     #[validate(max_length(1000).message(":Attribute maksimal :max karakter."), label = "catatan pembayaran")]
     payment_notes: Option<String>,

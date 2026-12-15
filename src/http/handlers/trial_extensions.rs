@@ -9,7 +9,7 @@ use crate::models::{AreaPolicy, Tenant, User};
 
 #[laravel::input]
 pub struct ExtendTrial {
-    #[validate(required.message(":Attribute wajib diisi."), min_value(1).message(":Attribute minimal :min."), max_value(90).message(":Attribute maksimal :max."), invalid = ":Attribute tidak valid.", label = "lama")]
+    #[validate(required.message(":Attribute wajib diisi."), min_value(1).message(":Attribute minimal :min."), max_value(90).message(":Attribute maksimal :max."), invalid = ":Attribute tidak valid.", label = "tambahan hari")]
     days: i32,
 }
 

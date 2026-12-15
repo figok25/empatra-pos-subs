@@ -12,7 +12,7 @@ use crate::models::{AreaPolicy, Invoice, InvoiceStatus, PaymentStatus, PlatformP
 
 #[laravel::input]
 pub struct RejectPayment {
-    #[validate(required.message(":Attribute wajib diisi."), max_length(500).message(":Attribute maksimal :max karakter."), label = "alasan")]
+    #[validate(required.message(":Attribute wajib diisi."), max_length(500).message(":Attribute maksimal :max karakter."), label = "alasan penolakan")]
     reason: String,
 }
 

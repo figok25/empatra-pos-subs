@@ -15,17 +15,17 @@ use crate::models::{
 
 #[laravel::input]
 pub struct StoreTenant {
-    #[validate(required.message(":Attribute wajib diisi."), max_length(255).message(":Attribute maksimal :max karakter."), label = "nama tenant")]
+    #[validate(required.message(":Attribute wajib diisi."), max_length(255).message(":Attribute maksimal :max karakter."), label = "nama usaha")]
     name: String,
     #[transform(lowercase)]
-    #[validate(bail, required.message(":Attribute wajib diisi."), min_length(3).message(":Attribute minimal :min karakter."), max_length(63).message(":Attribute maksimal :max karakter."), regex(r"\A[a-z0-9]+(-[a-z0-9]+)*\z").message("Format :attribute tidak valid."), unique(Tenant::slug).message(":Attribute sudah dipakai."), label = "slug tenant")]
+    #[validate(bail, required.message(":Attribute wajib diisi."), min_length(3).message(":Attribute minimal :min karakter."), max_length(63).message(":Attribute maksimal :max karakter."), regex(r"\A[a-z0-9]+(-[a-z0-9]+)*\z").message("Format :attribute tidak valid."), unique(Tenant::slug).message(":Attribute sudah dipakai."), label = "kode tenant")]
     slug: String,
     #[validate(required.message(":Attribute wajib diisi."), max_length(255).message(":Attribute maksimal :max karakter."), label = "nama admin")]
     admin_name: String,
     #[transform(lowercase)]
     #[validate(bail, required.message(":Attribute wajib diisi."), email.message(":Attribute harus berupa alamat email yang valid."), max_length(255).message(":Attribute maksimal :max karakter."), unique(User::email).message(":Attribute sudah dipakai."), label = "email admin")]
     admin_email: String,
-    #[validate(required.message(":Attribute wajib diisi."), password.message(":Attribute minimal 8 karakter."), confirmed.message("Konfirmasi :attribute tidak cocok."), label = "kata sandi admin")]
+    #[validate(required.message(":Attribute wajib diisi."), password.message(":Attribute minimal 8 karakter."), confirmed.message("Konfirmasi :attribute tidak cocok."), label = "password admin")]
     admin_password: Password,
     #[validate(regex(r"\A\+?[0-9][0-9 \-]{5,18}\z").message("Format :attribute tidak valid."), label = "telepon pemilik")]
     owner_phone: Option<String>,

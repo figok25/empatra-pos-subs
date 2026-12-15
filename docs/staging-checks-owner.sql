@@ -1,0 +1,69 @@
+-- Pemeriksaan database staging, bagian pemilik.
+-- Jalankan sebagai empatra_owner (atau superuser):
+--   psql "postgres://empatra_owner:...@host/empatra" -f docs/staging-checks-owner.sql
+-- Tiap blok mencetak judul dan nilai harapannya. Kirim seluruh keluarannya.
+
+\pset pager off
+\echo '== A1 role (harapan: empatra_app login=f; empatra_owner super=f; empatra_runtime super=f bypassrls=f inherit=f login=t)'
+select rolname, rolsuper as super, rolbypassrls as bypassrls, rolinherit as inherit, rolcanlogin as login
+from pg_roles where rolname like 'empatra%' order by rolname;
+
+\echo '== A2 keanggotaan (harapan: satu baris, empatra_runtime | empatra_app)'
+select m.rolname as member, g.rolname as role
+from pg_auth_members am
+join pg_roles m on m.oid = am.member
+join pg_roles g on g.oid = am.roleid
+where g.rolname = 'empatra_app';
+
+\echo '== A3 tabel dengan RLS (harapan Phase 2: hanya audit_logs, rls=t force=t)'
+select relname, relrowsecurity as rls, relforcerowsecurity as force
+from pg_class
+where relkind = 'r' and relnamespace = 'public'::regnamespace and (relrowsecurity or relforcerowsecurity)
+order by relname;
+
+\echo '== A4 kebijakan (harapan: audit_logs_insert INSERT, audit_logs_platform_select SELECT, audit_logs_select SELECT)'
+select tablename, policyname, cmd from pg_policies order by tablename, policyname;
+
+\echo '== A5 hak empatra_app (harapan: hanya audit_logs INSERT,SELECT)'
+select table_name, string_agg(privilege_type, ',' order by privilege_type) as privileges
+from information_schema.role_table_grants
+where grantee = 'empatra_app'
+group by table_name order by table_name;
+
+\echo '== A6 hak empatra_runtime pada tabel aplikasi (harapan: SELECT,INSERT,UPDATE,DELETE untuk semua tabel di bawah)'
+select table_name, string_agg(privilege_type, ',' order by privilege_type) as privileges
+from information_schema.role_table_grants
+where grantee = 'empatra_runtime' and table_name in
+  ('audit_logs','users','tenants','plans','subscriptions','invoices','invoice_counters','platform_payments','platform_settings','jobs','failed_jobs','sessions','cache')
+group by table_name order by table_name;
+
+\echo '== A7 indeks pengaman (harapan: tiga baris)'
+select indexname from pg_indexes
+where indexname in ('subscriptions_one_open_per_tenant', 'platform_payments_one_open_per_invoice', 'invoices_number_unique')
+order by indexname;
+
+\echo '== A8 jumlah migrasi (harapan: 16)'
+select count(*) as migrations from migrations;
+
+\echo '== A9 jumlah baris audit platform, untuk dibandingkan dengan B3 (catat angkanya)'
+select count(*) as platform_rows, count(*) filter (where tenant_id is not null) as tenant_rows from audit_logs;
+
+\echo '== A10 bukti tersangkut (harapan: kosong)'
+select p.id as payment_id, p.status as payment, i.number, i.status as invoice
+from platform_payments p join invoices i on i.id = p.invoice_id
+where p.status = 'submitted' and i.status <> 'unpaid';
+
+\echo '== A11 lebih dari satu invoice belum dibayar per tenant (harapan: kosong; data lama boleh ada, catat)'
+select tenant_id, count(*) as unpaid from invoices where status = 'unpaid' group by tenant_id having count(*) > 1;
+
+\echo '== A12 lebih dari satu subscription terbuka per tenant (harapan: kosong)'
+select tenant_id, count(*) as open_subscriptions from subscriptions
+where status in ('trialing', 'active') group by tenant_id having count(*) > 1;
+
+\echo '== A13 bukti terverifikasi tetapi invoice belum lunas (harapan: kosong)'
+select p.id as payment_id, i.number, i.status as invoice
+from platform_payments p join invoices i on i.id = p.invoice_id
+where p.status = 'verified' and i.status <> 'paid';
+
+\echo '== A14 antrean (harapan: failed_jobs = 0)'
+select (select count(*) from jobs) as jobs_waiting, (select count(*) from failed_jobs) as failed_jobs;

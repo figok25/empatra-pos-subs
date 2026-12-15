@@ -44,8 +44,10 @@ Baca sesuai urutan sebelum mengerjakan fitur baru:
 4. `docs/database-production.md` — role database di production.
 5. `docs/production-notes.md` — proses, lingkungan, penyimpanan, dan uji asap untuk production; perbarui saat sebuah patch
    menambah kebutuhan operasional.
-6. `docs/phase-0-report.md` — validasi framework dan cara kerja antar-sesi.
-7. `Empatra_POS_Blueprint_v1.md` — kebutuhan produk; keputusan di laporan mengalahkan blueprint.
+6. `docs/staging-smoke-test.md` — runbook uji asap staging dan skrip SQL-nya.
+7. `docs/phase-3-proposal.md` — usulan pembukaan Phase 3 (Master Data) dan keputusan yang menunggu persetujuan.
+8. `docs/phase-0-report.md` — validasi framework dan cara kerja antar-sesi.
+9. `Empatra_POS_Blueprint_v1.md` — kebutuhan produk; keputusan di laporan mengalahkan blueprint.
 
 ## Skills
 

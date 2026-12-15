@@ -20,6 +20,7 @@ bagian 7. Titik mulai dan daftar patch ada di `docs/phase-1-report.md` bagian 5.
 | 10 | Dashboard (MRR, subscription yang akan berakhir), halaman riwayat aktivitas platform, telepon dan email pemilik, jumlah user dan pembayaran di halaman tenant, tanggal mulai trial, tambah dan akhiri trial | `actions/extend_trial.rs`, `handlers/trials.rs`, `trial_extensions.rs`, `tenant_contacts.rs`, `activity.rs`; migrasi `owner_phone` dan kebijakan baca audit; `pages/platform/activity/Index.tsx`; `tests/trial_management.rs`, `tenant_contacts.rs`, `platform_overview.rs` |
 | 10.1 | Integritas invoice dan bukti: invoice dikunci saat dikirim, disetujui, ditolak, dibatalkan, atau di-expire; bukti yang tersangkut pada invoice yang tidak lagi `unpaid` bisa ditolak lewat halaman yang jelas; galat trial menjadi pesan di formulir | `actions/lock.rs`, `submit_payment.rs`, `review_payment.rs`, `void_invoice.rs`, `expire_overdue.rs`; `pages/platform/payments/Show.tsx`; `tests/invoice_integrity.rs` |
 | 11 | Pesan validasi dan halaman galat berbahasa Indonesia; galat 409 dan 422 dari formulir kembali ke halaman dengan alasannya; satu invoice belum dibayar per tenant untuk Super Admin juga; tugas contoh `inspire` dihapus | `handlers/*.rs` (atribut `#[validate]`), `app.rs`, `pages/Error.tsx`, `components/FlashError.tsx`, `actions/issue_invoice.rs`; `tests/messages_and_errors.rs` |
+| 12 | Bahasa pengguna ("kode" menggantikan "slug", label pesan sama dengan label formulir, `noValidate`), runbook dan skrip SQL uji asap staging, usulan Phase 3 | `docs/staging-smoke-test.md`, `staging-checks-owner.sql`, `staging-checks-runtime.sql`, `phase-3-proposal.md` |
 
 Jumlah test setelah patch 11: 197 (189 ditambah 8 di `messages_and_errors.rs`). Setelah patch 10.1: 189 (184 ditambah 5 di `invoice_integrity.rs`). Setelah patch 10: 184 (157 ditambah 27: 11 di `trial_management.rs`, 5 di `tenant_contacts.rs`, 11 di `platform_overview.rs`). Setelah patch 9: 157 (138 ditambah 19 di `invoice_requests.rs`). Setelah patch 8: 138 (129 setelah patch 7, ditambah 9 di `tenant_management.rs`). Setelah patch 7: 129 (121 setelah patch 6, ditambah 8 di `expiry.rs`). Setelah patch 6: 121 (108 setelah patch 5, ditambah 13 di `payment_review.rs`). Test lama yang memakai
 `/kasir` memberi tenantnya subscription lewat `Subscription::factory()`.
@@ -159,6 +160,11 @@ dengan `laravel migrate:fresh --seed`. Patch 6 hanya menambah migrasi baru dan m
   hanya frasa itu, halaman memakai kalimat Indonesianya sendiri. Formulir yang ditolak dengan 409 atau 422 (permintaan Inertia
   selain GET) dialihkan kembali (303) dengan alasan di spanduk merah (`flashError`), memakai pesan dari galat domain
   (`#[error("...")]`); status tanpa pesan sendiri mendapat kalimat umum. Tanpa header Inertia (API, uji) statusnya tetap.
+- **D44 Bahasa pengguna:** kata teknis tidak dipakai di layar. Yang tampil sebagai "slug" di kode kini selalu "kode" (kode paket,
+  kode tenant), dan label di pesan validasi sama dengan label di formulir ("Nama usaha", "Password admin", "Atas nama", "Berkas bukti"),
+  supaya pesan galat menyebut kolom yang sama dengan yang dilihat pengguna. Nama kolom, rute, dan kode tetap `slug`. Formulir yang
+  memuat kolom email memakai `noValidate`, sehingga pesan validasi yang tampil adalah pesan Indonesia dari server, bukan pesan
+  Inggris bawaan browser. Kolom baru harus mengikuti aturan ini: label di `#[validate]` diambil dari label di formulir.
 - **D40 Integritas invoice dan bukti:** setiap aksi yang mengubah invoice atau menilai bukti untuk invoice itu (`submit_payment`,
   `approve_payment`, `reject_payment`, `void_invoice`, `expire_overdue`) mengunci baris invoice (`actions::lock::lock_invoice`),
   lalu membaca ulang invoice dan buktinya sebelum memutuskan. Dua aksi yang bersamaan jadi bergantian: bukti tidak bisa masuk ke

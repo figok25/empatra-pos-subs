@@ -16,9 +16,9 @@ pub struct StorePlan {
     #[validate(required.message(":Attribute wajib diisi."), max_length(255).message(":Attribute maksimal :max karakter."), label = "nama paket")]
     name: String,
     #[transform(lowercase)]
-    #[validate(bail, required.message(":Attribute wajib diisi."), min_length(2).message(":Attribute minimal :min karakter."), max_length(63).message(":Attribute maksimal :max karakter."), regex(r"\A[a-z0-9]+(-[a-z0-9]+)*\z").message("Format :attribute tidak valid."), unique(Plan::slug).message(":Attribute sudah dipakai."), label = "slug paket")]
+    #[validate(bail, required.message(":Attribute wajib diisi."), min_length(2).message(":Attribute minimal :min karakter."), max_length(63).message(":Attribute maksimal :max karakter."), regex(r"\A[a-z0-9]+(-[a-z0-9]+)*\z").message("Format :attribute tidak valid."), unique(Plan::slug).message(":Attribute sudah dipakai."), label = "kode paket")]
     slug: String,
-    #[validate(required.message(":Attribute wajib diisi."), decimal(0, 2).message(":Attribute maksimal 2 angka di belakang koma."), min_value(0).message(":Attribute minimal :min."), max_value(100000000).message(":Attribute maksimal :max."), invalid = ":Attribute tidak valid.", label = "harga")]
+    #[validate(required.message(":Attribute wajib diisi."), decimal(0, 2).message(":Attribute maksimal 2 angka di belakang koma."), min_value(0).message(":Attribute minimal :min."), max_value(100000000).message(":Attribute maksimal :max."), invalid = ":Attribute tidak valid.", label = "harga per bulan")]
     price: Decimal,
     #[validate(min_value(1).message(":Attribute minimal :min."), max_value(100000).message(":Attribute maksimal :max."), invalid = ":Attribute tidak valid.", label = "batas outlet")]
     max_outlets: Option<i32>,
@@ -40,7 +40,7 @@ pub struct StorePlan {
 pub struct UpdatePlan {
     #[validate(required.message(":Attribute wajib diisi."), max_length(255).message(":Attribute maksimal :max karakter."), label = "nama paket")]
     name: String,
-    #[validate(required.message(":Attribute wajib diisi."), decimal(0, 2).message(":Attribute maksimal 2 angka di belakang koma."), min_value(0).message(":Attribute minimal :min."), max_value(100000000).message(":Attribute maksimal :max."), invalid = ":Attribute tidak valid.", label = "harga")]
+    #[validate(required.message(":Attribute wajib diisi."), decimal(0, 2).message(":Attribute maksimal 2 angka di belakang koma."), min_value(0).message(":Attribute minimal :min."), max_value(100000000).message(":Attribute maksimal :max."), invalid = ":Attribute tidak valid.", label = "harga per bulan")]
     price: Decimal,
     #[validate(min_value(1).message(":Attribute minimal :min."), max_value(100000).message(":Attribute maksimal :max."), invalid = ":Attribute tidak valid.", label = "batas outlet")]
     max_outlets: Option<i32>,

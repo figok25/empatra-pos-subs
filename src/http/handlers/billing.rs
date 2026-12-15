@@ -15,7 +15,7 @@ use crate::models::{
 
 #[laravel::input]
 pub struct StorePayment {
-    #[validate(required.message(":Attribute wajib diisi."), mimes("image/jpeg", "image/png", "application/pdf").message(":Attribute harus berupa berkas JPEG, PNG, atau PDF."), max_kilobytes(2048).message(":Attribute maksimal 2 MB."), invalid = ":Attribute tidak valid.", label = "bukti transfer")]
+    #[validate(required.message(":Attribute wajib diisi."), mimes("image/jpeg", "image/png", "application/pdf").message(":Attribute harus berupa berkas JPEG, PNG, atau PDF."), max_kilobytes(2048).message(":Attribute maksimal 2 MB."), invalid = ":Attribute tidak valid.", label = "berkas bukti")]
     proof: UploadedFile,
     #[validate(max_length(500).message(":Attribute maksimal :max karakter."), label = "keterangan")]
     note: Option<String>,

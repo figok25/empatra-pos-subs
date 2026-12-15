@@ -87,17 +87,11 @@ Perilaku yang sering ditanyakan:
 ## 6. Uji asap staging sebelum production
 
 Wajib dijalankan dengan role database production (`empatra_runtime`), karena hanya itu yang menguji RLS dan kebijakan audit.
-
-1. Masuk sebagai Super Admin, isi pengaturan rekening, buat paket, buat tenant dengan trial.
-2. Masuk sebagai admin tenant, buka Tagihan; Super Admin membuat invoice untuk tenant itu, atau tenant meminta sendiri lewat "Perpanjang atau pilih paket" (pastikan entri audit `invoice.issued` tertulis; ini membuktikan kebijakan insert audit untuk aksi tenant).
-3. Tenant mengunggah bukti; pastikan entri audit `payment.submitted` tertulis dan Super Admin bisa membuka bukti.
-4. Super Admin menyetujui; pastikan invoice Lunas, langganan baru aktif, dan kasir tenant terbuka.
-5. Tangguhkan lalu aktifkan kembali tenant; pastikan pengguna diblokir dan pulih.
-6. Jalankan `./empatra-pos billing:expire` dengan worker aktif; pastikan job selesai dan `failed_jobs` kosong.
-7. Restart dan deploy ulang; pastikan bukti dari langkah 3 masih bisa dibuka.
-8. Cari bukti yang tersangkut (harus kosong; bila ada, tolak lewat halaman bukti):
-   `select p.id, p.status, i.number, i.status from platform_payments p join invoices i on i.id = p.invoice_id where p.status = 'submitted' and i.status <> 'unpaid';`
-9. Sebagai Super Admin buka `/platform/activity`; pastikan entri dari langkah 1 sampai 5 muncul (ini membuktikan kebijakan baca audit platform dengan role `empatra_runtime`), dan pastikan filter tenant dan awalan aksi bekerja.
+Runbook lengkap, dengan nilai harapan dan tabel hasil, ada di `docs/staging-smoke-test.md`. SQL-nya dua skrip yang bisa
+dijalankan dengan `psql -f`: `docs/staging-checks-owner.sql` (sebagai pemilik, hanya membaca) dan
+`docs/staging-checks-runtime.sql` (sebagai role runtime, satu transaksi yang dibatalkan). Kedua skrip sudah dicoba pada
+database lokal dengan role runtime tiruan; hasilnya cocok dengan nilai harapan. Yang belum terbukti hanyalah menjalankannya
+di staging sungguhan.
 
 ## 7. Belum ada atau belum diputuskan
 

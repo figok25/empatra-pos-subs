@@ -17,8 +17,8 @@ async fn validation_messages_are_in_indonesian(app: Application) -> laravel::Res
         .await
         .assert_status(422)
         .assert_json_path("errors.name.0", "Nama paket wajib diisi.")
-        .assert_json_path("errors.slug.0", "Slug paket minimal 2 karakter.")
-        .assert_json_path("errors.price.0", "Harga maksimal 2 angka di belakang koma.")
+        .assert_json_path("errors.slug.0", "Kode paket minimal 2 karakter.")
+        .assert_json_path("errors.price.0", "Harga per bulan maksimal 2 angka di belakang koma.")
         .assert_json_path("errors.max_outlets.0", "Batas outlet minimal 1.");
 
     Ok(())
@@ -43,8 +43,8 @@ async fn long_text_and_taken_values_are_reported_in_indonesian(app: Application)
         }))
         .await
         .assert_status(422)
-        .assert_json_path("errors.name.0", "Nama tenant maksimal 255 karakter.")
-        .assert_json_path("errors.slug.0", "Slug tenant sudah dipakai.")
+        .assert_json_path("errors.name.0", "Nama usaha maksimal 255 karakter.")
+        .assert_json_path("errors.slug.0", "Kode tenant sudah dipakai.")
         .assert_json_path(
             "errors.admin_email.0",
             "Email admin harus berupa alamat email yang valid.",
@@ -65,7 +65,7 @@ async fn a_wrong_type_is_reported_in_indonesian_too(app: Application) -> laravel
         .json(json!({ "days": "banyak" }))
         .await
         .assert_status(422)
-        .assert_json_path("errors.days.0", "Lama tidak valid.");
+        .assert_json_path("errors.days.0", "Tambahan hari tidak valid.");
 
     Ok(())
 }

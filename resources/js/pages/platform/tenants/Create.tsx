@@ -60,7 +60,11 @@ export default function Create({ name, plans }: Props) {
         <PlatformLayout name={name}>
             <h1 className="text-lg font-semibold">Tambah tenant</h1>
 
-            <form onSubmit={submit} className="mt-4 w-full max-w-md space-y-4 rounded-lg bg-white p-6 shadow-sm">
+            <form
+                onSubmit={submit}
+                noValidate
+                className="mt-4 w-full max-w-md space-y-4 rounded-lg bg-white p-6 shadow-sm"
+            >
                 {fields.map((field) => (
                     <div key={field.name} className="space-y-1">
                         <label htmlFor={field.name} className="text-sm font-medium">
