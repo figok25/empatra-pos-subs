@@ -4,7 +4,7 @@ use laravel::prelude::*;
 
 use crate::http::handlers::{
     activity, areas, auth, billing, dashboard, invoice_requests, invoices, outlet_activation, outlets, payments, plans,
-    platform_settings, tenant_contacts, tenants, trial_extensions, trials,
+    platform_settings, tenant_contacts, tenants, trial_extensions, trials, warehouse_activation, warehouses,
 };
 use crate::http::middleware::{Needs, check_subscription, resolve_tenant};
 
@@ -68,6 +68,16 @@ pub fn routes(route: &mut Router) {
                 route.put("/admin/outlets/{outlet}", outlets::update);
                 route.post("/admin/outlets/{outlet}/activation", outlet_activation::store);
                 route.delete("/admin/outlets/{outlet}/activation", outlet_activation::destroy);
+                route.get("/admin/warehouses", warehouses::index);
+                route.get("/admin/warehouses/create", warehouses::create);
+                route.post("/admin/warehouses", warehouses::store);
+                route.get("/admin/warehouses/{warehouse}/edit", warehouses::edit);
+                route.put("/admin/warehouses/{warehouse}", warehouses::update);
+                route.post("/admin/warehouses/{warehouse}/activation", warehouse_activation::store);
+                route.delete(
+                    "/admin/warehouses/{warehouse}/activation",
+                    warehouse_activation::destroy,
+                );
             });
         });
     });

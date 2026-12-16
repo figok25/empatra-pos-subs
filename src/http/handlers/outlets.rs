@@ -10,7 +10,7 @@ use serde_json::json;
 
 use super::tenant_context::tenant_context;
 use crate::actions::{self, PlanLimits};
-use crate::models::{AreaPolicy, Outlet, OutletDetails, User, within_tenant};
+use crate::models::{AreaPolicy, Outlet, OutletDetails, User, Warehouse, within_tenant};
 
 const PER_PAGE: u64 = 25;
 
@@ -35,6 +35,8 @@ pub struct SaveOutlet {
     phone: Option<String>,
     #[validate(max_length(255).message(":Attribute maksimal :max karakter."), label = "penanggung jawab")]
     manager_name: Option<String>,
+    #[validate(min_value(1).message(":Attribute tidak valid."), invalid = ":Attribute tidak valid.", label = "gudang default")]
+    default_warehouse_id: Option<u64>,
 }
 
 impl ValidatesRequest for SaveOutlet {
@@ -51,6 +53,7 @@ impl From<SaveOutlet> for OutletDetails {
             address: form.address,
             phone: form.phone,
             manager_name: form.manager_name,
+            default_warehouse_id: form.default_warehouse_id,
         }
     }
 }
@@ -65,7 +68,7 @@ pub async fn index(user: Authenticated<User>, Query(filters): Query<OutletFilter
         .clone()
         .filter(|text| text == "aktif" || text == "nonaktif");
 
-    let (outlets, active) = within_tenant(async || {
+    let (outlets, active, warehouses) = within_tenant(async || {
         let outlets = Outlet::query()
             .filter(
                 search
@@ -78,8 +81,14 @@ pub async fn index(user: Authenticated<User>, Query(filters): Query<OutletFilter
             .paginate(PER_PAGE)
             .await?;
         let active = Outlet::query().filter(Outlet::is_active.eq(true)).count().await?;
+        let ids: Vec<u64> = outlets
+            .items()
+            .iter()
+            .filter_map(|outlet| outlet.default_warehouse_id)
+            .collect();
+        let warehouses = Warehouse::query().filter(Warehouse::id.is_in(ids)).get().await?;
 
-        Ok((outlets, active))
+        Ok((outlets, active, warehouses))
     })
     .await?;
 
@@ -94,6 +103,10 @@ pub async fn index(user: Authenticated<User>, Query(filters): Query<OutletFilter
             "tenant" => &tenant.name,
             "access" => access,
             "outlets" => outlets,
+            "warehouses" => warehouses
+                .iter()
+                .map(|warehouse| json!({ "id": warehouse.id, "name": &warehouse.name }))
+                .collect::<Vec<_>>(),
             "usage" => json!({ "active": active, "max": max }),
             "filters" => json!({ "q": search, "status": status }),
         },
@@ -104,10 +117,11 @@ pub async fn create(user: Authenticated<User>) -> laravel::Result<Page> {
     user.authorize(AreaPolicy::admin_panel, ()).await?;
 
     let (tenant, access) = tenant_context().await?;
+    let warehouses = active_warehouses().await?;
 
     Ok(inertia::render(
         "admin/outlets/Create",
-        props! { "name" => &user.name, "tenant" => &tenant.name, "access" => access },
+        props! { "name" => &user.name, "tenant" => &tenant.name, "access" => access, "warehouses" => warehouses },
     ))
 }
 
@@ -124,10 +138,11 @@ pub async fn edit(user: Authenticated<User>, Params(id): Params<u64>) -> laravel
 
     let (tenant, access) = tenant_context().await?;
     let outlet = within_tenant(async || Outlet::find(id).await?.or_abort(404)).await?;
+    let warehouses = active_warehouses().await?;
 
     Ok(inertia::render(
         "admin/outlets/Edit",
-        props! { "name" => &user.name, "tenant" => &tenant.name, "access" => access, "outlet" => outlet },
+        props! { "name" => &user.name, "tenant" => &tenant.name, "access" => access, "outlet" => outlet, "warehouses" => warehouses },
     ))
 }
 
@@ -141,4 +156,23 @@ pub async fn update(
     actions::update_outlet(id, form.into()).await?;
 
     Ok(Redirect::to("/admin/outlets").with("status", "Outlet berhasil diperbarui."))
+}
+
+/// The warehouses an outlet may pick as its default. A default is never inactive (the warehouse cannot be
+/// deactivated while it is one), so the current choice is always in this list.
+async fn active_warehouses() -> laravel::Result<Vec<serde_json::Value>> {
+    let warehouses = within_tenant(async || {
+        Warehouse::query()
+            .filter(Warehouse::is_active.eq(true))
+            .order_by(Warehouse::name.asc())
+            .order_by(Warehouse::id.asc())
+            .get()
+            .await
+    })
+    .await?;
+
+    Ok(warehouses
+        .iter()
+        .map(|warehouse| json!({ "id": warehouse.id, "code": &warehouse.code, "name": &warehouse.name }))
+        .collect())
 }

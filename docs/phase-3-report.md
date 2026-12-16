@@ -9,7 +9,9 @@ Rencana ada di `docs/phase-3-proposal.md`. Kalau ada konflik, bagian "Keputusan"
 |---|---|---|
 | 3.1 | Pola tabel tenant (`tenant_table::secure`), komponen daftar berhalaman (`Pagination`, `ListSearch`, `listUrl`, `StatusNotice`), layanan batas paket (`PlanLimits`), dan Outlet (daftar, tambah, ubah, aktifkan, nonaktifkan) | `src/tenant_table.rs`; migrasi `create_outlets_table`; `src/models/outlet.rs`; `src/actions/plan_limits.rs`, `outlets.rs`; `handlers/outlets.rs`, `outlet_activation.rs`, `tenant_context.rs`; `pages/admin/outlets/`; `tests/outlets.rs` |
 
-Jumlah test setelah patch 3.1: 212 (197 ditambah 15 di `outlets.rs`).
+| 3.2 | Gudang (daftar, tambah, ubah, aktifkan, nonaktifkan) dan gudang default outlet lewat FK gabungan | migrasi `create_warehouses_table`, `add_default_warehouse_to_outlets_table`; `src/models/warehouse.rs`; `actions/warehouses.rs`; `handlers/warehouses.rs`, `warehouse_activation.rs`; `pages/admin/warehouses/`; `tests/warehouses.rs` |
+
+Jumlah test: 212 setelah patch 3.1 (197 ditambah 15 di `outlets.rs`), 226 setelah patch 3.2 (14 di `warehouses.rs`).
 
 ## 2. Keputusan
 
@@ -35,6 +37,15 @@ butir 14 sampai 16.
 - **D52 Hak akses.** Rute Master memakai `Needs::Operations`: tenant yang langganannya habis lewat masa tenggang melihat 402 dan
   hanya bisa membuka Tagihan.
 - **D53 Login kasir tetap email.** Alamat boleh karangan tetapi unik di seluruh platform (berlaku di patch 3.6).
+- **D55 Gudang milik tenant dan tanpa batas paket.** Gudang bukan milik outlet. Phase 3 tidak membatasi jumlah gudang;
+  kolom `max_warehouses` ditambahkan nanti bersama keputusan harga paket (tabel `plans` dan `subscriptions` tidak berubah).
+- **D56 Gudang default tidak pernah nonaktif.** `outlets.default_warehouse_id` (opsional) memakai FK gabungan
+  `(tenant_id, default_warehouse_id) -> warehouses (tenant_id, id)`; pemakaian pertama pola D45. Memilih gudang default
+  hanya boleh gudang aktif milik tenant sendiri (422 "Gudang default tidak ditemukan atau sudah tidak aktif."). Menonaktifkan
+  gudang yang masih jadi default outlet mana pun (aktif atau tidak) ditolak (409), dengan nama paling banyak tiga outlet dan
+  "dan N outlet lain". Dua aturan itu diperiksa di bawah `lock_tenant` yang sama, jadi tidak bisa berselisih.
+- **D57 Audit gudang.** Hanya `warehouse.activated` dan `warehouse.deactivated`, seperti outlet (D51).
+- **D58 Daftar outlet** membawa nama gudang default untuk baris di halaman itu saja (satu query `is_in`), bukan semua gudang.
 - **D54 Job tenant.** Pemblokiran job untuk tenant ditangguhkan ditunda ke Phase 4 (daftar uji akhir no. 12).
 
 ## 3. Cara memverifikasi di Windows
@@ -52,4 +63,6 @@ laravel migrate        # database berisi: hanya satu migrasi baru
 - Dua permintaan serentak (klik ganda): kunci `lock_tenant` hanya terbukti lewat alur satu koneksi (daftar uji akhir no. 10).
 - Halaman Outlet dengan role `empatra_runtime` sungguhan; test memakai `SET LOCAL ROLE empatra_app` di dalam transaksi
   (daftar uji akhir no. 11).
-- Tampilan di browser belum dilihat siapa pun; hanya lolos `tsc` dan lint.
+- Tampilan di browser untuk Gudang dan pilihan gudang default belum dilihat siapa pun; hanya lolos `tsc` dan lint.
+- Gudang yang sudah berisi stok tidak boleh dinonaktifkan sembarangan: aturannya baru bisa dibuat di Phase 4
+  (daftar uji akhir no. 13). Penonaktifan serentak dengan pemilihan gudang default dijaga `lock_tenant` (no. 10).

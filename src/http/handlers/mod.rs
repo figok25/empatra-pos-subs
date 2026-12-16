@@ -15,3 +15,5 @@ mod tenant_context;
 pub mod tenants;
 pub mod trial_extensions;
 pub mod trials;
+pub mod warehouse_activation;
+pub mod warehouses;

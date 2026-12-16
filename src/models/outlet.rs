@@ -14,6 +14,7 @@ pub struct Outlet {
     pub address: Option<String>,
     pub phone: Option<String>,
     pub manager_name: Option<String>,
+    pub default_warehouse_id: Option<u64>,
     #[default]
     pub is_active: bool,
     pub created_at: Timestamp,
@@ -30,6 +31,7 @@ pub struct OutletDetails {
     pub address: Option<String>,
     pub phone: Option<String>,
     pub manager_name: Option<String>,
+    pub default_warehouse_id: Option<u64>,
 }
 
 #[factory(Outlet)]

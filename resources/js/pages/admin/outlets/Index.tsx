@@ -13,13 +13,15 @@ interface Props {
     tenant: string;
     access: Access;
     outlets: PageOf<Outlet>;
+    /** The default warehouses of the outlets on this page. */
+    warehouses: { id: number; name: string }[];
     usage: { active: number; max: number | null };
     filters: ListFilters;
 }
 
 const PATH = '/admin/outlets';
 
-export default function Index({ name, tenant, access, outlets, usage, filters }: Props) {
+export default function Index({ name, tenant, access, outlets, warehouses, usage, filters }: Props) {
     const full = usage.max !== null && usage.active >= usage.max;
 
     function toggle(outlet: Outlet) {
@@ -82,6 +84,7 @@ export default function Index({ name, tenant, access, outlets, usage, filters }:
                                 <th className="px-3 py-2 font-medium">Nama</th>
                                 <th className="px-3 py-2 font-medium">Telepon</th>
                                 <th className="px-3 py-2 font-medium">Penanggung jawab</th>
+                                <th className="px-3 py-2 font-medium">Gudang default</th>
                                 <th className="px-3 py-2 font-medium">Status</th>
                                 <th className="px-3 py-2" />
                             </tr>
@@ -93,6 +96,10 @@ export default function Index({ name, tenant, access, outlets, usage, filters }:
                                     <td className="px-3 py-2">{outlet.name}</td>
                                     <td className="px-3 py-2">{outlet.phone ?? '-'}</td>
                                     <td className="px-3 py-2">{outlet.manager_name ?? '-'}</td>
+                                    <td className="px-3 py-2">
+                                        {warehouses.find((warehouse) => warehouse.id === outlet.default_warehouse_id)
+                                            ?.name ?? '-'}
+                                    </td>
                                     <td className="px-3 py-2">{outlet.is_active ? 'Aktif' : 'Tidak aktif'}</td>
                                     <td className="px-3 py-2 text-right whitespace-nowrap">
                                         <Link href={`${PATH}/${outlet.id}/edit`} className="underline">

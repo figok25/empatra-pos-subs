@@ -1,26 +1,35 @@
 import { Link, useForm } from '@inertiajs/react';
 import type { FormEvent } from 'react';
 import type { Outlet } from '../types/outlet';
+import type { WarehouseOption } from '../types/warehouse';
 
 interface Props {
     /** Present when editing. */
     outlet?: Outlet;
+    /** The active warehouses to choose a default from. */
+    warehouses: WarehouseOption[];
     submitLabel: string;
 }
 
 const inputClass = 'w-full rounded-md border border-zinc-300 px-3 py-2 text-sm';
 
-export default function OutletForm({ outlet, submitLabel }: Props) {
+export default function OutletForm({ outlet, warehouses, submitLabel }: Props) {
     const form = useForm({
         code: outlet?.code ?? '',
         name: outlet?.name ?? '',
         address: outlet?.address ?? '',
         phone: outlet?.phone ?? '',
         manager_name: outlet?.manager_name ?? '',
+        default_warehouse_id: outlet?.default_warehouse_id ? String(outlet.default_warehouse_id) : '',
     });
 
     function submit(event: FormEvent) {
         event.preventDefault();
+
+        form.transform((data) => ({
+            ...data,
+            default_warehouse_id: data.default_warehouse_id === '' ? null : Number(data.default_warehouse_id),
+        }));
 
         if (outlet) {
             form.put(`/admin/outlets/${outlet.id}`);
@@ -100,6 +109,29 @@ export default function OutletForm({ outlet, submitLabel }: Props) {
                     className={inputClass}
                 />
                 {form.errors.manager_name && <p className="text-sm text-red-600">{form.errors.manager_name}</p>}
+            </div>
+
+            <div className="space-y-1">
+                <label htmlFor="default_warehouse_id" className="text-sm font-medium">
+                    Gudang default
+                </label>
+                <select
+                    id="default_warehouse_id"
+                    value={form.data.default_warehouse_id}
+                    onChange={(event) => form.setData('default_warehouse_id', event.target.value)}
+                    className={inputClass}
+                >
+                    <option value="">Belum dipilih</option>
+                    {warehouses.map((warehouse) => (
+                        <option key={warehouse.id} value={warehouse.id}>
+                            {warehouse.name} ({warehouse.code})
+                        </option>
+                    ))}
+                </select>
+                <p className="text-xs text-zinc-500">Opsional. Hanya gudang yang aktif yang bisa dipilih.</p>
+                {form.errors.default_warehouse_id && (
+                    <p className="text-sm text-red-600">{form.errors.default_warehouse_id}</p>
+                )}
             </div>
 
             <div className="flex items-center gap-3">

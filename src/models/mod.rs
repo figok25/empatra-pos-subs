@@ -7,6 +7,7 @@ mod platform_setting;
 mod subscription;
 mod tenant;
 mod user;
+mod warehouse;
 
 pub use audit_log::AuditLog;
 pub use invoice::{BillingPeriod, Invoice, InvoiceFactory, InvoiceStatus};
@@ -18,3 +19,4 @@ pub use subscription::{Subscription, SubscriptionFactory, SubscriptionStatus, Te
 pub(crate) use tenant::set_current_tenant_id;
 pub use tenant::{Tenant, TenantFactory, TenantStatus, current_tenant_id, within_tenant};
 pub use user::{AreaPolicy, Role, User, UserFactory};
+pub use warehouse::{Warehouse, WarehouseDetails, WarehouseFactory};
