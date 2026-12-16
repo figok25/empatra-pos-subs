@@ -1,5 +1,6 @@
 mod audit_log;
 mod invoice;
+mod outlet;
 mod plan;
 mod platform_payment;
 mod platform_setting;
@@ -9,6 +10,7 @@ mod user;
 
 pub use audit_log::AuditLog;
 pub use invoice::{BillingPeriod, Invoice, InvoiceFactory, InvoiceStatus};
+pub use outlet::{Outlet, OutletDetails, OutletFactory};
 pub use plan::{Plan, PlanFactory};
 pub use platform_payment::{PaymentStatus, PlatformPayment, PlatformPaymentFactory};
 pub use platform_setting::{PlatformSetting, PlatformSettingFactory};

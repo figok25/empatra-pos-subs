@@ -54,13 +54,7 @@ impl TenantAccess {
             return Ok(Self::Suspended);
         }
 
-        let latest = Subscription::query()
-            .filter(Subscription::tenant_id.eq(tenant.id) & Subscription::status.ne(SubscriptionStatus::Canceled))
-            .latest(Subscription::ends_at)
-            .first()
-            .await?;
-
-        let Some(subscription) = latest else {
+        let Some(subscription) = Subscription::latest_for(tenant.id).await? else {
             return Ok(Self::Lapsed { plan_name: None });
         };
 
@@ -110,6 +104,18 @@ pub struct Subscription {
     pub tenant: BelongsTo<Tenant>,
     #[belongs_to]
     pub plan: BelongsTo<Plan>,
+}
+
+impl Subscription {
+    /// The subscription that governs a tenant right now: the one that ends last, canceled ones aside. Access and
+    /// plan limits both read it, so they can never disagree.
+    pub async fn latest_for(tenant_id: u64) -> laravel::Result<Option<Self>> {
+        Self::query()
+            .filter(Self::tenant_id.eq(tenant_id) & Self::status.ne(SubscriptionStatus::Canceled))
+            .latest(Self::ends_at)
+            .first()
+            .await
+    }
 }
 
 #[factory(Subscription)]

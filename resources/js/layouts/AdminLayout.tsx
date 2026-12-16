@@ -15,6 +15,7 @@ interface Props {
 const menu = [
     { label: 'Dashboard', href: '/admin' },
     { label: 'Kasir', href: '/kasir' },
+    { label: 'Outlet', href: '/admin/outlets' },
     { label: 'Tagihan', href: '/admin/billing' },
 ];
 

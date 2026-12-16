@@ -3,8 +3,8 @@ use laravel::http::middleware::PreventRequestForgery;
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    activity, areas, auth, billing, dashboard, invoice_requests, invoices, payments, plans, platform_settings,
-    tenant_contacts, tenants, trial_extensions, trials,
+    activity, areas, auth, billing, dashboard, invoice_requests, invoices, outlet_activation, outlets, payments, plans,
+    platform_settings, tenant_contacts, tenants, trial_extensions, trials,
 };
 use crate::http::middleware::{Needs, check_subscription, resolve_tenant};
 
@@ -61,6 +61,13 @@ pub fn routes(route: &mut Router) {
 
             route.middleware(check_subscription(Needs::Operations)).group(|route| {
                 route.get("/kasir", areas::cashier);
+                route.get("/admin/outlets", outlets::index);
+                route.get("/admin/outlets/create", outlets::create);
+                route.post("/admin/outlets", outlets::store);
+                route.get("/admin/outlets/{outlet}/edit", outlets::edit);
+                route.put("/admin/outlets/{outlet}", outlets::update);
+                route.post("/admin/outlets/{outlet}/activation", outlet_activation::store);
+                route.delete("/admin/outlets/{outlet}/activation", outlet_activation::destroy);
             });
         });
     });

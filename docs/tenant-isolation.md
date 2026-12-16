@@ -34,6 +34,21 @@ GRANT USAGE, SELECT ON SEQUENCE nama_tabel_id_seq TO empatra_app;
 `NULLIF` wajib: koneksi yang dipakai ulang melaporkan nilai kosong, bukan `NULL`. Setiap tabel bisnis juga
 butuh test akses silang tenant di `tests/` (blueprint 10.1).
 
+Sejak Phase 3 patch 3.1, pernyataan itu tidak ditulis tangan lagi: akhir migrasi tabel bisnis memanggil
+`crate::tenant_table::secure(tx, "nama_tabel").await` (`src/tenant_table.rs`). Helper itu juga membuat indeks unik
+`(tenant_id, id)`, target FK gabungan untuk tabel anak. Aturan tambahan:
+
+- **FK tidak tunduk pada RLS.** Postgres memeriksa foreign key tanpa RLS, jadi baris tenant A bisa menunjuk baris tenant B
+  lewat id. Tabel anak memakai FK gabungan `(tenant_id, x_id) -> induk (tenant_id, id)`.
+- **Parameter rute bukan model.** Pengikatan model rute berjalan di luar `within_tenant`; role runtime produksi tidak
+  melihat satu baris pun di sana (404 untuk semua, padahal test sebagai superuser lulus). Handler tabel tenant memakai
+  `Params<u64>` dan mencari rekaman di dalam `within_tenant`.
+- **Aturan `unique` dan `exists` pada `#[validate]` berjalan di luar scope** dan di produksi selalu lolos. Cek keunikan
+  dilakukan di aksi, di dalam `within_tenant`, dengan indeks unik database sebagai pengaman terakhir.
+- **Batas paket dan kunci tenant di luar scope.** `empatra_app` tidak punya hak atas `tenants`, jadi `lock_tenant` dan
+  pembacaan langganan dilakukan di luar `within_tenant`, lalu hitung dan simpan di dalamnya, semuanya dalam satu
+  `db::transaction` (`src/actions/outlets.rs` adalah contohnya).
+
 ## Tabel tanpa RLS
 
 `users`, `tenants`, `plans`, `subscriptions`, `platform_settings`, `invoices`, `invoice_counters`, `platform_payments`, `sessions`, `cache`, `jobs`, dan tabel platform lain tidak diberi RLS. Login mencari user
