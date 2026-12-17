@@ -10,8 +10,9 @@ Rencana ada di `docs/phase-3-proposal.md`. Kalau ada konflik, bagian "Keputusan"
 | 3.1 | Pola tabel tenant (`tenant_table::secure`), komponen daftar berhalaman (`Pagination`, `ListSearch`, `listUrl`, `StatusNotice`), layanan batas paket (`PlanLimits`), dan Outlet (daftar, tambah, ubah, aktifkan, nonaktifkan) | `src/tenant_table.rs`; migrasi `create_outlets_table`; `src/models/outlet.rs`; `src/actions/plan_limits.rs`, `outlets.rs`; `handlers/outlets.rs`, `outlet_activation.rs`, `tenant_context.rs`; `pages/admin/outlets/`; `tests/outlets.rs` |
 
 | 3.2 | Gudang (daftar, tambah, ubah, aktifkan, nonaktifkan) dan gudang default outlet lewat FK gabungan | migrasi `create_warehouses_table`, `add_default_warehouse_to_outlets_table`; `src/models/warehouse.rs`; `actions/warehouses.rs`; `handlers/warehouses.rs`, `warehouse_activation.rs`; `pages/admin/warehouses/`; `tests/warehouses.rs` |
+| 3.3 | Kategori dan Satuan (daftar, tambah, ubah, aktifkan, nonaktifkan) | migrasi `create_categories_table`, `create_units_table`; `models/category.rs`, `unit.rs`; `actions/categories.rs`, `units.rs`, `unique_text.rs`; `handlers/categories.rs`, `units.rs` dan `*_activation.rs`; `pages/admin/categories/`, `units/`; `tests/categories_and_units.rs` |
 
-Jumlah test: 212 setelah patch 3.1 (197 ditambah 15 di `outlets.rs`), 226 setelah patch 3.2 (14 di `warehouses.rs`).
+Jumlah test: 212 setelah patch 3.1 (197 ditambah 15 di `outlets.rs`), 226 setelah patch 3.2 (14 di `warehouses.rs`), 240 setelah patch 3.3 (14 di `categories_and_units.rs`).
 
 ## 2. Keputusan
 
@@ -46,6 +47,15 @@ butir 14 sampai 16.
   "dan N outlet lain". Dua aturan itu diperiksa di bawah `lock_tenant` yang sama, jadi tidak bisa berselisih.
 - **D57 Audit gudang.** Hanya `warehouse.activated` dan `warehouse.deactivated`, seperti outlet (D51).
 - **D58 Daftar outlet** membawa nama gudang default untuk baris di halaman itu saja (satu query `is_in`), bukan semua gudang.
+- **D59 Kategori datar.** Tanpa induk (satu kategori utama per produk, blueprint 4.2 B). Nama wajib dan unik per tenant tanpa
+  membedakan huruf besar kecil; kode opsional, huruf besar, unik per tenant bila diisi (banyak kategori tanpa kode boleh).
+- **D60 Satuan sederhana.** Nama dan singkatan, masing-masing unik per tenant tanpa membedakan huruf ("Kg" sama dengan
+  "kg"). Tanpa konversi satuan (keputusan 10 usulan). Kategori dan satuan tidak dibatasi paket.
+- **D61 Keunikan tanpa membedakan huruf.** `unique` pada `#[validate]` tidak dipakai (D49). Aksi bertanya lewat
+  `unique_text::taken` (`lower(...)`, di dalam `within_tenant`, di bawah `lock_tenant`), dan indeks unik fungsional
+  `(tenant_id, lower(...))` menjadi penjaga terakhir.
+- **D62 Nonaktif tidak diblokir.** Kategori atau satuan yang nonaktif tetap melekat pada produk yang sudah memakainya, tetapi
+  tidak bisa dipilih untuk produk (aturan dipasang di patch 3.4). Audit hanya aktifkan dan nonaktifkan, seperti D51.
 - **D54 Job tenant.** Pemblokiran job untuk tenant ditangguhkan ditunda ke Phase 4 (daftar uji akhir no. 12).
 
 ## 3. Cara memverifikasi di Windows

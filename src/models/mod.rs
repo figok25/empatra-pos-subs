@@ -1,4 +1,5 @@
 mod audit_log;
+mod category;
 mod invoice;
 mod outlet;
 mod plan;
@@ -6,10 +7,12 @@ mod platform_payment;
 mod platform_setting;
 mod subscription;
 mod tenant;
+mod unit;
 mod user;
 mod warehouse;
 
 pub use audit_log::AuditLog;
+pub use category::{Category, CategoryDetails, CategoryFactory};
 pub use invoice::{BillingPeriod, Invoice, InvoiceFactory, InvoiceStatus};
 pub use outlet::{Outlet, OutletDetails, OutletFactory};
 pub use plan::{Plan, PlanFactory};
@@ -18,5 +21,6 @@ pub use platform_setting::{PlatformSetting, PlatformSettingFactory};
 pub use subscription::{Subscription, SubscriptionFactory, SubscriptionStatus, TenantAccess};
 pub(crate) use tenant::set_current_tenant_id;
 pub use tenant::{Tenant, TenantFactory, TenantStatus, current_tenant_id, within_tenant};
+pub use unit::{Unit, UnitDetails, UnitFactory};
 pub use user::{AreaPolicy, Role, User, UserFactory};
 pub use warehouse::{Warehouse, WarehouseDetails, WarehouseFactory};

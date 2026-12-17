@@ -3,8 +3,9 @@ use laravel::http::middleware::PreventRequestForgery;
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    activity, areas, auth, billing, dashboard, invoice_requests, invoices, outlet_activation, outlets, payments, plans,
-    platform_settings, tenant_contacts, tenants, trial_extensions, trials, warehouse_activation, warehouses,
+    activity, areas, auth, billing, categories, category_activation, dashboard, invoice_requests, invoices,
+    outlet_activation, outlets, payments, plans, platform_settings, tenant_contacts, tenants, trial_extensions, trials,
+    unit_activation, units, warehouse_activation, warehouses,
 };
 use crate::http::middleware::{Needs, check_subscription, resolve_tenant};
 
@@ -68,6 +69,20 @@ pub fn routes(route: &mut Router) {
                 route.put("/admin/outlets/{outlet}", outlets::update);
                 route.post("/admin/outlets/{outlet}/activation", outlet_activation::store);
                 route.delete("/admin/outlets/{outlet}/activation", outlet_activation::destroy);
+                route.get("/admin/categories", categories::index);
+                route.get("/admin/categories/create", categories::create);
+                route.post("/admin/categories", categories::store);
+                route.get("/admin/categories/{category}/edit", categories::edit);
+                route.put("/admin/categories/{category}", categories::update);
+                route.post("/admin/categories/{category}/activation", category_activation::store);
+                route.delete("/admin/categories/{category}/activation", category_activation::destroy);
+                route.get("/admin/units", units::index);
+                route.get("/admin/units/create", units::create);
+                route.post("/admin/units", units::store);
+                route.get("/admin/units/{unit}/edit", units::edit);
+                route.put("/admin/units/{unit}", units::update);
+                route.post("/admin/units/{unit}/activation", unit_activation::store);
+                route.delete("/admin/units/{unit}/activation", unit_activation::destroy);
                 route.get("/admin/warehouses", warehouses::index);
                 route.get("/admin/warehouses/create", warehouses::create);
                 route.post("/admin/warehouses", warehouses::store);

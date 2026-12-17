@@ -17,6 +17,8 @@ const menu = [
     { label: 'Kasir', href: '/kasir' },
     { label: 'Outlet', href: '/admin/outlets' },
     { label: 'Gudang', href: '/admin/warehouses' },
+    { label: 'Kategori', href: '/admin/categories' },
+    { label: 'Satuan', href: '/admin/units' },
     { label: 'Tagihan', href: '/admin/billing' },
 ];
 
