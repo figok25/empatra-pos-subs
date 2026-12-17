@@ -4,8 +4,8 @@ use laravel::prelude::*;
 
 use crate::http::handlers::{
     activity, areas, auth, billing, categories, category_activation, dashboard, invoice_requests, invoices,
-    outlet_activation, outlets, payments, plans, platform_settings, tenant_contacts, tenants, trial_extensions, trials,
-    unit_activation, units, warehouse_activation, warehouses,
+    outlet_activation, outlets, payments, plans, platform_settings, product_activation, products, tenant_contacts,
+    tenants, trial_extensions, trials, unit_activation, units, warehouse_activation, warehouses,
 };
 use crate::http::middleware::{Needs, check_subscription, resolve_tenant};
 
@@ -76,6 +76,13 @@ pub fn routes(route: &mut Router) {
                 route.put("/admin/categories/{category}", categories::update);
                 route.post("/admin/categories/{category}/activation", category_activation::store);
                 route.delete("/admin/categories/{category}/activation", category_activation::destroy);
+                route.get("/admin/products", products::index);
+                route.get("/admin/products/create", products::create);
+                route.post("/admin/products", products::store);
+                route.get("/admin/products/{product}/edit", products::edit);
+                route.put("/admin/products/{product}", products::update);
+                route.post("/admin/products/{product}/activation", product_activation::store);
+                route.delete("/admin/products/{product}/activation", product_activation::destroy);
                 route.get("/admin/units", units::index);
                 route.get("/admin/units/create", units::create);
                 route.post("/admin/units", units::store);

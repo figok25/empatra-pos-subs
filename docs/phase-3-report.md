@@ -11,8 +11,9 @@ Rencana ada di `docs/phase-3-proposal.md`. Kalau ada konflik, bagian "Keputusan"
 
 | 3.2 | Gudang (daftar, tambah, ubah, aktifkan, nonaktifkan) dan gudang default outlet lewat FK gabungan | migrasi `create_warehouses_table`, `add_default_warehouse_to_outlets_table`; `src/models/warehouse.rs`; `actions/warehouses.rs`; `handlers/warehouses.rs`, `warehouse_activation.rs`; `pages/admin/warehouses/`; `tests/warehouses.rs` |
 | 3.3 | Kategori dan Satuan (daftar, tambah, ubah, aktifkan, nonaktifkan) | migrasi `create_categories_table`, `create_units_table`; `models/category.rs`, `unit.rs`; `actions/categories.rs`, `units.rs`, `unique_text.rs`; `handlers/categories.rs`, `units.rs` dan `*_activation.rs`; `pages/admin/categories/`, `units/`; `tests/categories_and_units.rs` |
+| 3.4 | Produk (SKU, barcode, kategori, satuan, harga beli dan jual, stok minimum), batas `max_products`, riwayat harga | migrasi `create_products_table`, `create_product_price_changes_table`; `tenant_table::secure_append_only`; `models/product.rs`; `actions/products.rs`; `handlers/products.rs`, `product_activation.rs`; `pages/admin/products/`; `tests/products.rs` |
 
-Jumlah test: 212 setelah patch 3.1 (197 ditambah 15 di `outlets.rs`), 226 setelah patch 3.2 (14 di `warehouses.rs`), 240 setelah patch 3.3 (14 di `categories_and_units.rs`).
+Jumlah test: 212 setelah patch 3.1 (197 ditambah 15 di `outlets.rs`), 226 setelah patch 3.2 (14 di `warehouses.rs`), 240 setelah patch 3.3 (14 di `categories_and_units.rs`), 257 setelah patch 3.4 (17 di `products.rs`).
 
 ## 2. Keputusan
 
@@ -56,6 +57,26 @@ butir 14 sampai 16.
   `(tenant_id, lower(...))` menjadi penjaga terakhir.
 - **D62 Nonaktif tidak diblokir.** Kategori atau satuan yang nonaktif tetap melekat pada produk yang sudah memakainya, tetapi
   tidak bisa dipilih untuk produk (aturan dipasang di patch 3.4). Audit hanya aktifkan dan nonaktifkan, seperti D51.
+- **D63 Produk.** Kode produk (SKU) wajib, huruf besar, unik per tenant; barcode opsional dan unik per tenant bila diisi; satuan
+  wajib, kategori opsional; deskripsi opsional. Kode produk boleh diubah selama belum ada transaksi (aturan penguncian di
+  Phase 4, daftar uji akhir no. 14). Foto, impor CSV, dan pajak produk ditunda.
+- **D64 Angka.** Harga `numeric(14,2)` dan semua jumlah `numeric(14,3)`, jadi 2,5 kg bisa dicatat; ledger Phase 4 memakai
+  skala yang sama. Stok minimum wajib, default 0. Database menolak angka negatif (`products_amounts_not_negative`).
+- **D65 Pilihan kategori dan satuan** (menyambung D62). Produk baru hanya boleh memakai kategori dan satuan aktif milik tenant
+  sendiri (422). Produk yang sudah memilikinya tetap boleh disimpan dengan pilihan itu walau sudah dinonaktifkan; berpindah ke
+  yang nonaktif ditolak. Halaman ubah menawarkan yang aktif ditambah pilihan produk itu sendiri. Kunci ke kategori dan satuan
+  adalah FK gabungan `(tenant_id, x_id)`.
+- **D66 Batas paket produk.** Sama seperti outlet (D47): produk aktif dihitung, tambah dan aktifkan ulang diperiksa di bawah
+  `lock_tenant`, tenant yang turun paket menyimpan datanya tetapi tidak bisa menambah atau mengaktifkan.
+- **D67 Riwayat harga.** `product_price_changes` hanya bisa ditambah (`secure_append_only`: `empatra_app` hanya `SELECT` dan
+  `INSERT`, dibuktikan test). Satu baris saat produk dibuat (harga lama kosong) dan satu baris tiap harga beli atau jual
+  berubah, di transaksi yang sama dengan perubahan; mengubah nama atau data lain tidak menambah baris. Halaman ubah menampilkan
+  20 baris terakhir dengan nama pengubahnya (nama dibaca di luar scope dengan filter tenant eksplisit, karena `users` tidak ber-RLS).
+- **D68 Audit harga.** Selain riwayat, perubahan harga menulis `product.price_changed` dengan harga lama dan baru berskala 2
+  desimal (`with_scale(2)`), dan aktifkan atau nonaktifkan menulis `product.activated` atau `product.deactivated`.
+  Membuat dan mengubah data lain tidak diaudit.
+- **D69 Daftar produk.** 25 baris per halaman, pencarian nama, kode, atau barcode (`contains`), filter status. Filter per
+  kategori ditunda.
 - **D54 Job tenant.** Pemblokiran job untuk tenant ditangguhkan ditunda ke Phase 4 (daftar uji akhir no. 12).
 
 ## 3. Cara memverifikasi di Windows
@@ -73,6 +94,7 @@ laravel migrate        # database berisi: hanya satu migrasi baru
 - Dua permintaan serentak (klik ganda): kunci `lock_tenant` hanya terbukti lewat alur satu koneksi (daftar uji akhir no. 10).
 - Halaman Outlet dengan role `empatra_runtime` sungguhan; test memakai `SET LOCAL ROLE empatra_app` di dalam transaksi
   (daftar uji akhir no. 11).
-- Tampilan di browser untuk Gudang dan pilihan gudang default belum dilihat siapa pun; hanya lolos `tsc` dan lint.
+- Tampilan di browser untuk Produk (formulir, riwayat harga di halaman ubah, daftar) belum dilihat siapa pun; hanya lolos `tsc` dan lint.
+- Pencarian `contains` pada puluhan ribu produk belum diukur (daftar uji akhir no. 15).
 - Gudang yang sudah berisi stok tidak boleh dinonaktifkan sembarangan: aturannya baru bisa dibuat di Phase 4
   (daftar uji akhir no. 13). Penonaktifan serentak dengan pemilihan gudang default dijaga `lock_tenant` (no. 10).

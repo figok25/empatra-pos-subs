@@ -19,6 +19,7 @@ const menu = [
     { label: 'Gudang', href: '/admin/warehouses' },
     { label: 'Kategori', href: '/admin/categories' },
     { label: 'Satuan', href: '/admin/units' },
+    { label: 'Produk', href: '/admin/products' },
     { label: 'Tagihan', href: '/admin/billing' },
 ];
 

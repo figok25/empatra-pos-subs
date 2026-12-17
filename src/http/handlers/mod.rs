@@ -12,6 +12,8 @@ pub mod outlets;
 pub mod payments;
 pub mod plans;
 pub mod platform_settings;
+pub mod product_activation;
+pub mod products;
 pub mod tenant_contacts;
 mod tenant_context;
 pub mod tenants;

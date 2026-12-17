@@ -14,6 +14,16 @@ use laravel::db::sqlx::AssertSqlSafe;
 ///   one tenant from pointing at a row of another);
 /// - gives the `empatra_app` role its table rights.
 pub async fn secure(tx: &mut AnyTransaction<'_>, table: &str) -> laravel::Result<()> {
+    apply(tx, table, "select, insert, update, delete").await
+}
+
+/// Like `secure`, for a table whose rows are only ever appended (a history): `empatra_app` may read its own
+/// tenant's rows and insert, never update or delete.
+pub async fn secure_append_only(tx: &mut AnyTransaction<'_>, table: &str) -> laravel::Result<()> {
+    apply(tx, table, "select, insert").await
+}
+
+async fn apply(tx: &mut AnyTransaction<'_>, table: &str, rights: &str) -> laravel::Result<()> {
     let nullif = "nullif(current_setting('app.tenant_id', true), '')::bigint";
 
     let statements = [
@@ -23,7 +33,7 @@ pub async fn secure(tx: &mut AnyTransaction<'_>, table: &str) -> laravel::Result
             "create policy tenant_isolation on {table} using (tenant_id = {nullif}) with check (tenant_id = {nullif})"
         ),
         format!("create unique index {table}_tenant_id_id_unique on {table} (tenant_id, id)"),
-        format!("grant select, insert, update, delete on {table} to empatra_app"),
+        format!("grant {rights} on {table} to empatra_app"),
         format!("grant usage, select on sequence {table}_id_seq to empatra_app"),
     ];
 
