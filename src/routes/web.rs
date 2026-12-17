@@ -4,10 +4,11 @@ use laravel::prelude::*;
 
 use crate::http::handlers::{
     activity, areas, auth, billing, categories, category_activation, dashboard, invoice_requests, invoices,
-    outlet_activation, outlets, payments, plans, platform_settings, product_activation, products, tenant_contacts,
-    tenants, trial_extensions, trials, unit_activation, units, warehouse_activation, warehouses,
+    member_activation, members, outlet_activation, outlets, payments, plans, platform_settings, product_activation,
+    products, supplier_activation, suppliers, tenant_contacts, tenants, trial_extensions, trials, unit_activation,
+    units, warehouse_activation, warehouses,
 };
-use crate::http::middleware::{Needs, check_subscription, resolve_tenant};
+use crate::http::middleware::{Feature, Needs, check_subscription, require_feature, resolve_tenant};
 
 pub fn routes(route: &mut Router) {
     route.get("/", dashboard::root);
@@ -83,6 +84,22 @@ pub fn routes(route: &mut Router) {
                 route.put("/admin/products/{product}", products::update);
                 route.post("/admin/products/{product}/activation", product_activation::store);
                 route.delete("/admin/products/{product}/activation", product_activation::destroy);
+                route.get("/admin/suppliers", suppliers::index);
+                route.get("/admin/suppliers/create", suppliers::create);
+                route.post("/admin/suppliers", suppliers::store);
+                route.get("/admin/suppliers/{supplier}/edit", suppliers::edit);
+                route.put("/admin/suppliers/{supplier}", suppliers::update);
+                route.post("/admin/suppliers/{supplier}/activation", supplier_activation::store);
+                route.delete("/admin/suppliers/{supplier}/activation", supplier_activation::destroy);
+                route.middleware(require_feature(Feature::Members)).group(|route| {
+                    route.get("/admin/members", members::index);
+                    route.get("/admin/members/create", members::create);
+                    route.post("/admin/members", members::store);
+                    route.get("/admin/members/{member}/edit", members::edit);
+                    route.put("/admin/members/{member}", members::update);
+                    route.post("/admin/members/{member}/activation", member_activation::store);
+                    route.delete("/admin/members/{member}/activation", member_activation::destroy);
+                });
                 route.get("/admin/units", units::index);
                 route.get("/admin/units/create", units::create);
                 route.post("/admin/units", units::store);

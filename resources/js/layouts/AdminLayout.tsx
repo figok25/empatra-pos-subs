@@ -20,18 +20,21 @@ const menu = [
     { label: 'Kategori', href: '/admin/categories' },
     { label: 'Satuan', href: '/admin/units' },
     { label: 'Produk', href: '/admin/products' },
+    { label: 'Supplier', href: '/admin/suppliers' },
+    { label: 'Member', href: '/admin/members', feature: 'members' as const },
     { label: 'Tagihan', href: '/admin/billing' },
 ];
 
 export default function AdminLayout({ tenant, name, access, children }: Props) {
-    const { url } = usePage();
+    const { url, props } = usePage<{ features?: { members: boolean } }>();
+    const visible = menu.filter((item) => !item.feature || props.features?.[item.feature]);
 
     return (
         <div className="flex min-h-screen flex-col bg-zinc-50 text-zinc-800 md:flex-row">
             <aside className="border-b border-zinc-200 bg-white md:w-56 md:border-r md:border-b-0">
                 <div className="px-4 py-3 text-base font-semibold">Empatra POS</div>
                 <nav className="flex gap-1 overflow-x-auto px-2 pb-2 md:flex-col md:pb-0">
-                    {menu.map((item) => (
+                    {visible.map((item) => (
                         <Link
                             key={item.href}
                             href={item.href}

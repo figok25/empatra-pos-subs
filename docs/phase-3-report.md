@@ -12,8 +12,9 @@ Rencana ada di `docs/phase-3-proposal.md`. Kalau ada konflik, bagian "Keputusan"
 | 3.2 | Gudang (daftar, tambah, ubah, aktifkan, nonaktifkan) dan gudang default outlet lewat FK gabungan | migrasi `create_warehouses_table`, `add_default_warehouse_to_outlets_table`; `src/models/warehouse.rs`; `actions/warehouses.rs`; `handlers/warehouses.rs`, `warehouse_activation.rs`; `pages/admin/warehouses/`; `tests/warehouses.rs` |
 | 3.3 | Kategori dan Satuan (daftar, tambah, ubah, aktifkan, nonaktifkan) | migrasi `create_categories_table`, `create_units_table`; `models/category.rs`, `unit.rs`; `actions/categories.rs`, `units.rs`, `unique_text.rs`; `handlers/categories.rs`, `units.rs` dan `*_activation.rs`; `pages/admin/categories/`, `units/`; `tests/categories_and_units.rs` |
 | 3.4 | Produk (SKU, barcode, kategori, satuan, harga beli dan jual, stok minimum), batas `max_products`, riwayat harga | migrasi `create_products_table`, `create_product_price_changes_table`; `tenant_table::secure_append_only`; `models/product.rs`; `actions/products.rs`; `handlers/products.rs`, `product_activation.rs`; `pages/admin/products/`; `tests/products.rs` |
+| 3.5 | Supplier dan Member, kode otomatis (`tenant_counters`), fitur Member mengikuti paket | migrasi `create_tenant_counters_table`, `create_suppliers_table`, `create_members_table`; `models/supplier.rs`, `member.rs`; `actions/numbered_code.rs`, `suppliers.rs`, `members.rs`; `handlers/suppliers.rs`, `members.rs` dan `*_activation.rs`; `middleware/feature_gate.rs`; `pages/admin/suppliers/`, `members/`; `tests/suppliers_and_members.rs` |
 
-Jumlah test: 212 setelah patch 3.1 (197 ditambah 15 di `outlets.rs`), 226 setelah patch 3.2 (14 di `warehouses.rs`), 240 setelah patch 3.3 (14 di `categories_and_units.rs`), 257 setelah patch 3.4 (17 di `products.rs`).
+Jumlah test: 212 setelah patch 3.1 (197 ditambah 15 di `outlets.rs`), 226 setelah patch 3.2 (14 di `warehouses.rs`), 240 setelah patch 3.3 (14 di `categories_and_units.rs`), 257 setelah patch 3.4 (17 di `products.rs`), 272 setelah patch 3.5 (15 di `suppliers_and_members.rs`).
 
 ## 2. Keputusan
 
@@ -77,6 +78,23 @@ butir 14 sampai 16.
   Membuat dan mengubah data lain tidak diaudit.
 - **D69 Daftar produk.** 25 baris per halaman, pencarian nama, kode, atau barcode (`contains`), filter status. Filter per
   kategori ditunda.
+- **D70 Kode otomatis.** `MBR-000001` dan `SUP-000001` dari tabel `tenant_counters` (satu baris per tenant dan jenis, ber-RLS,
+  `INSERT ... ON CONFLICT DO UPDATE ... RETURNING`), dinaikkan di bawah `lock_tenant`. Nomor yang kodenya sudah diketik admin
+  dilewati. Admin boleh mengisi kode sendiri saat membuat (huruf besar, unik per tenant) dan mengubahnya; kode kosong pada ubah
+  berarti tidak berubah. Tabel ini dipakai lagi untuk nomor dokumen di Phase 4.
+- **D71 Supplier.** Hanya nama yang wajib; kontak person, telepon, email, alamat, catatan opsional. Informasi rekening ditunda
+  ke Phase 4 (perlu desain perlindungan data). Tanpa batas jumlah (`plans` tidak punya kolomnya).
+- **D72 Member.** Nama dan telepon wajib; email, alamat, catatan opsional; tanggal bergabung wajib (formulir mengisi hari ini
+  menurut Asia/Jakarta). Telepon tidak unik. Riwayat pembelian, total belanja, dan transaksi terakhir ditunda sampai ada
+  transaksi (daftar uji akhir no. 17). Tanpa batas jumlah.
+- **D73 Fitur Member mengikuti paket.** `require_feature(Feature::Members)` (`middleware/feature_gate.rs`) membaca
+  `has_members` dari snapshot langganan terbaru (`Subscription::latest_for`); tanpa fitur itu semua rute Member menjawab 403
+  "Fitur Member tidak tersedia di paket Anda. Perpanjang atau pilih paket yang menyertakannya." Datanya tetap utuh. Supplier
+  tersedia di semua paket. Halaman galat belum punya tautan ke Tagihan; menu **Tagihan** tetap terlihat.
+- **D74 Menu mengikuti paket.** Prop bersama `features.members` dibuat di `HandleInertiaRequests::share`. Jebakan: `share`
+  berjalan SEBELUM `resolve_tenant`, jadi `current_tenant_id()` kosong di sana; tenant diambil dari `request.user()` (sumber yang
+  sama dengan `resolve_tenant`). Test pertama menangkap menu Member yang tidak pernah tampil.
+- **D75 Audit.** Hanya aktifkan dan nonaktifkan supplier dan member (`supplier.activated` dan seterusnya), seperti D51.
 - **D54 Job tenant.** Pemblokiran job untuk tenant ditangguhkan ditunda ke Phase 4 (daftar uji akhir no. 12).
 
 ## 3. Cara memverifikasi di Windows
@@ -96,5 +114,10 @@ laravel migrate        # database berisi: hanya satu migrasi baru
   (daftar uji akhir no. 11).
 - Tampilan di browser untuk Produk (formulir, riwayat harga di halaman ubah, daftar) belum dilihat siapa pun; hanya lolos `tsc` dan lint.
 - Pencarian `contains` pada puluhan ribu produk belum diukur (daftar uji akhir no. 15).
+- Test yang memakai header `x-inertia` pada GET gagal (409) bila aset sudah di-build, karena pemeriksaan versi aset Inertia:
+  pakai GET biasa, header itu hanya untuk POST, PUT, dan DELETE. Jalankan `npm run build` sebelum `cargo test` supaya sandbox
+  dan Windows berperilaku sama (ditemukan di patch 3.5).
+- Tampilan Supplier dan Member di browser (termasuk menu Member yang hilang pada paket tanpa fitur itu) belum dilihat siapa
+  pun. Dua permintaan serentak yang meminta kode otomatis belum diuji dengan dua koneksi (no. 16).
 - Gudang yang sudah berisi stok tidak boleh dinonaktifkan sembarangan: aturannya baru bisa dibuat di Phase 4
   (daftar uji akhir no. 13). Penonaktifan serentak dengan pemilihan gudang default dijaga `lock_tenant` (no. 10).
