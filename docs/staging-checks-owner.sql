@@ -15,16 +15,16 @@ join pg_roles m on m.oid = am.member
 join pg_roles g on g.oid = am.roleid
 where g.rolname = 'empatra_app';
 
-\echo '== A3 tabel dengan RLS (harapan Phase 2: hanya audit_logs, rls=t force=t)'
+\echo '== A3 tabel dengan RLS (harapan: 11 baris, semuanya rls=t force=t: audit_logs, categories, members, outlets, product_price_changes, products, suppliers, tenant_counters, units, user_outlets, warehouses)'
 select relname, relrowsecurity as rls, relforcerowsecurity as force
 from pg_class
 where relkind = 'r' and relnamespace = 'public'::regnamespace and (relrowsecurity or relforcerowsecurity)
 order by relname;
 
-\echo '== A4 kebijakan (harapan: audit_logs_insert INSERT, audit_logs_platform_select SELECT, audit_logs_select SELECT)'
+\echo '== A4 kebijakan (harapan: 13 baris: tiga kebijakan audit_logs (audit_logs_insert INSERT, audit_logs_platform_select SELECT, audit_logs_select SELECT) dan tenant_isolation ALL pada sepuluh tabel bisnis)'
 select tablename, policyname, cmd from pg_policies order by tablename, policyname;
 
-\echo '== A5 hak empatra_app (harapan: hanya audit_logs INSERT,SELECT)'
+\echo '== A5 hak empatra_app (harapan: audit_logs dan product_price_changes hanya INSERT,SELECT; sembilan tabel bisnis lain DELETE,INSERT,SELECT,UPDATE; tidak ada tabel lain, terutama bukan users atau tabel platform)'
 select table_name, string_agg(privilege_type, ',' order by privilege_type) as privileges
 from information_schema.role_table_grants
 where grantee = 'empatra_app'
@@ -34,7 +34,8 @@ group by table_name order by table_name;
 select table_name, string_agg(privilege_type, ',' order by privilege_type) as privileges
 from information_schema.role_table_grants
 where grantee = 'empatra_runtime' and table_name in
-  ('audit_logs','users','tenants','plans','subscriptions','invoices','invoice_counters','platform_payments','platform_settings','jobs','failed_jobs','sessions','cache')
+  ('audit_logs','users','tenants','plans','subscriptions','invoices','invoice_counters','platform_payments','platform_settings','jobs','failed_jobs','sessions','cache',
+   'outlets','warehouses','categories','units','products','product_price_changes','tenant_counters','suppliers','members','user_outlets')
 group by table_name order by table_name;
 
 \echo '== A7 indeks pengaman (harapan: tiga baris)'
@@ -42,7 +43,7 @@ select indexname from pg_indexes
 where indexname in ('subscriptions_one_open_per_tenant', 'platform_payments_one_open_per_invoice', 'invoices_number_unique')
 order by indexname;
 
-\echo '== A8 jumlah migrasi (harapan: 16)'
+\echo '== A8 jumlah migrasi (harapan: 28 setelah patch 3.6; tambah satu per migrasi baru)'
 select count(*) as migrations from migrations;
 
 \echo '== A9 jumlah baris audit platform, untuk dibandingkan dengan B3 (catat angkanya)'
@@ -71,3 +72,17 @@ where p.status = 'verified' and i.status <> 'paid';
 
 \echo '== A14 antrean (harapan: failed_jobs = 0)'
 select (select count(*) from jobs) as jobs_waiting, (select count(*) from failed_jobs) as failed_jobs;
+
+\echo '== A15 tabel ber-kolom tenant_id tanpa RLS (harapan: tepat empat baris: invoices, platform_payments, subscriptions, users; tabel lain berarti lupa tenant_table::secure)'
+select c.table_name
+from information_schema.columns c
+join pg_class k on k.relname = c.table_name and k.relnamespace = 'public'::regnamespace and k.relkind = 'r'
+where c.table_schema = 'public' and c.column_name = 'tenant_id' and not k.relrowsecurity
+order by c.table_name;
+
+\echo '== A16 indeks (tenant_id, id) sasaran kunci gabungan (harapan: 11 baris: sepuluh tabel bisnis dan users_tenant_id_id_unique)'
+select indexname from pg_indexes where schemaname = 'public' and indexname like '%tenant_id_id_unique' order by indexname;
+
+\echo '== A17 kunci asing gabungan dua kolom (harapan: enam baris: outlets>warehouses, product_price_changes>products, products>categories, products>units, user_outlets>outlets, user_outlets>users)'
+select conrelid::regclass as child, confrelid::regclass as parent
+from pg_constraint where contype = 'f' and array_length(conkey, 1) = 2 order by 1, 2;

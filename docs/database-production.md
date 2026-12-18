@@ -55,5 +55,6 @@ tidak perlu hak `CREATEROLE`.
   di dalam scope tenant atau memakai superuser; jangan melemahkan policy demi migrasi.
 - Setiap tabel bisnis baru: ikuti pola SQL di `docs/tenant-isolation.md` dan beri hak ke `empatra_app`
   di migrasinya sendiri.
-- Hal ini belum dicoba dengan aplikasi sungguhan; lakukan uji asap di staging (login, buka `/admin`,
-  buat tenant, jalankan satu job) sebelum production.
+- Hal ini belum dicoba dengan aplikasi sungguhan di staging pemilik; lakukan uji asap (`docs/staging-smoke-test.md`, termasuk bagian E
+  untuk tabel bisnis) sebelum production. Skrip B10 sampai B21 sudah dijalankan sebagai `empatra_runtime` di PostgreSQL 17 sandbox
+  dengan skema migrasi patch 3.6 (11 tabel ber-RLS, 28 migrasi).

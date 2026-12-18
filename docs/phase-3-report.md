@@ -1,6 +1,8 @@
 # Laporan Phase 3 — Master Data
 
-Status: **sedang berjalan** (dimulai 16 Desember 2026). Aturan kerja antar-sesi ada di `docs/phase-0-report.md` bagian 7.
+Status: **selesai** pada patch 3.7 (dimulai 16 Desember 2026, ditutup 18 Desember 2026). Yang belum terbukti ada di bagian 4 dan
+`docs/final-test-checklist.md`; pembukaan Phase 4 menunggu keputusan pemilik atas `docs/phase-4-proposal.md` dan, disarankan, hasil
+uji staging bagian A15 sampai A17, B10 sampai B21, dan E di `docs/staging-smoke-test.md`. Aturan kerja antar-sesi ada di `docs/phase-0-report.md` bagian 7.
 Rencana ada di `docs/phase-3-proposal.md`. Kalau ada konflik, bagian "Keputusan" di sini mengalahkan usulan dan blueprint v1.
 
 ## 1. Patch yang sudah dibuat
@@ -14,8 +16,9 @@ Rencana ada di `docs/phase-3-proposal.md`. Kalau ada konflik, bagian "Keputusan"
 | 3.4 | Produk (SKU, barcode, kategori, satuan, harga beli dan jual, stok minimum), batas `max_products`, riwayat harga | migrasi `create_products_table`, `create_product_price_changes_table`; `tenant_table::secure_append_only`; `models/product.rs`; `actions/products.rs`; `handlers/products.rs`, `product_activation.rs`; `pages/admin/products/`; `tests/products.rs` |
 | 3.5 | Supplier dan Member, kode otomatis (`tenant_counters`), fitur Member mengikuti paket | migrasi `create_tenant_counters_table`, `create_suppliers_table`, `create_members_table`; `models/supplier.rs`, `member.rs`; `actions/numbered_code.rs`, `suppliers.rs`, `members.rs`; `handlers/suppliers.rs`, `members.rs` dan `*_activation.rs`; `middleware/feature_gate.rs`; `pages/admin/suppliers/`, `members/`; `tests/suppliers_and_members.rs` |
 | 3.6 | Akun kasir dan penugasan outlet: tambah, ubah, aktifkan dan nonaktifkan, atur ulang sandi; login menolak user nonaktif dan sesi yang sedang berjalan berakhir; panel `/kasir` menampilkan outlet yang ditugaskan | migrasi `add_deactivation_to_users_table`, `create_user_outlets_table`; `models/user_outlet.rs`; `actions/cashiers.rs`; `handlers/cashiers.rs`, `cashier_activation.rs`, `cashier_passwords.rs`; `handlers/auth.rs`, `middleware/tenant_resolve.rs`, `handlers/areas.rs`; `pages/admin/cashiers/`, `components/CashierForm.tsx`; `tests/cashiers.rs` |
+| 3.7 | Penutup Phase 3 (dokumen saja): laporan ini, perluasan runbook staging untuk tabel bisnis (A3 sampai A8 diperbarui, A15 sampai A17, B10 sampai B21, bagian E), `docs/phase-4-proposal.md` | `docs/staging-checks-owner.sql`, `staging-checks-runtime.sql`, `staging-smoke-test.md`, `database-production.md`, `final-test-checklist.md`, `phase-4-proposal.md` |
 
-Jumlah test: 212 setelah patch 3.1 (197 ditambah 15 di `outlets.rs`), 226 setelah patch 3.2 (14 di `warehouses.rs`), 240 setelah patch 3.3 (14 di `categories_and_units.rs`), 257 setelah patch 3.4 (17 di `products.rs`), 272 setelah patch 3.5 (15 di `suppliers_and_members.rs`). 287 setelah patch 3.6 (15 di `cashiers.rs`).
+Jumlah test: 212 setelah patch 3.1 (197 ditambah 15 di `outlets.rs`), 226 setelah patch 3.2 (14 di `warehouses.rs`), 240 setelah patch 3.3 (14 di `categories_and_units.rs`), 257 setelah patch 3.4 (17 di `products.rs`), 272 setelah patch 3.5 (15 di `suppliers_and_members.rs`). 287 setelah patch 3.6 (15 di `cashiers.rs`), terkonfirmasi di Windows pemilik pada 18 Desember 2026 (287 lulus, 0 gagal). Patch 3.7 tidak mengubah kode, jadi jumlahnya tetap 287.
 
 ## 2. Keputusan
 
@@ -127,6 +130,35 @@ butir 14 sampai 16.
   pencarian nama atau email dan filter status. Halaman Login menampilkan `FlashError`.
 - **D54 Job tenant.** Pemblokiran job untuk tenant ditangguhkan ditunda ke Phase 4 (daftar uji akhir no. 12).
 
+## 2a. Ringkasan Phase 3
+
+- **Tabel tenant (sepuluh):** `outlets`, `warehouses`, `categories`, `units`, `products`, `product_price_changes` (tambah-saja),
+  `tenant_counters`, `suppliers`, `members`, `user_outlets`. Semuanya lewat `tenant_table::secure` atau `secure_append_only`
+  (RLS dipaksa, kebijakan `tenant_isolation`, indeks unik `(tenant_id, id)`, hak `empatra_app`); anak memakai kunci asing gabungan
+  (enam pasangan, lihat A17 di runbook). `users` tetap tanpa RLS dan diberi kolom `deactivated_at`.
+- **Batas paket yang ditegakkan:** `max_outlets`, `max_products`, `max_users` (admin dan kasir aktif), dan fitur Member (`has_members`),
+  semuanya dari snapshot langganan terbaru di bawah `lock_tenant`. `has_export` menunggu Phase 5.
+- **Pola yang dipakai ulang di Phase 4:** `db::transaction { lock_tenant; PlanLimits; within_tenant { ... } }`, keunikan di aksi dengan
+  indeks unik sebagai penjaga, `Params<u64>` lalu `find` di dalam scope (milik tenant lain 404), kode otomatis lewat `tenant_counters`,
+  audit hanya untuk perubahan status dan keamanan, daftar berhalaman 25 baris.
+- **Uji:** 287 test lulus di sandbox dan di Windows pemilik. Skrip staging untuk role runtime sungguhan dijalankan di PostgreSQL 17
+  sandbox pada patch 3.7 (hasil di bagian 2b), belum di staging pemilik.
+
+## 2b. Temuan patch 3.7
+
+Skrip B10 sampai B21 dan A15 sampai A17 dijalankan di sandbox sebagai `empatra_runtime` dan `empatra_owner` yang sungguhan (skema
+dimuat dari migrasi patch 3.6 lewat `pg_dump`, bukan lewat `laravel migrate` sebagai pemilik). Hasil: semua nilai harapan terpenuhi:
+RLS menyekat dua tenant uji pada sepuluh tabel, lupa `within_tenant` menghasilkan nol baris dan penulisan ditolak, penugasan lintas
+tenant ditolak kunci gabungan, `users` tidak terbaca role tenant. Satu hal yang perlu diputuskan: **`empatra_runtime` memegang
+`UPDATE` dan `DELETE` pada `product_price_changes`** (default privileges memberi hak penuh pada semua tabel pemilik). Tambah-saja
+hanya dijaga untuk `empatra_app`, dan di luar scope role runtime tidak melihat baris, jadi tidak ada jalur di kode yang mengubah
+riwayat; tetapi pengaman itu bergantung pada RLS, bukan hak tabel. Dicatat sebagai no. 23 di daftar uji akhir dan diputuskan sekali
+untuk riwayat harga dan `stock_movements` di Phase 4.
+
+Usulan antarmuka yang **belum dikerjakan** dan menunggu keputusan di `docs/phase-4-proposal.md` (keputusan 14): pengelompokan menu
+admin menjadi Master, Transaksi, dan Sistem (sekarang datar dengan 8 butir), dan tautan "Lihat paket" ke Tagihan pada halaman 403 fitur paket
+("Fitur Member tidak tersedia di paket Anda…").
+
 ## 3. Cara memverifikasi di Windows
 
 ```powershell
@@ -142,16 +174,18 @@ laravel migrate        # database berisi: hanya migrasi baru patch ini (3.6: dua
 - Dua permintaan serentak (klik ganda): kunci `lock_tenant` hanya terbukti lewat alur satu koneksi (daftar uji akhir no. 10).
 - Halaman Outlet dengan role `empatra_runtime` sungguhan; test memakai `SET LOCAL ROLE empatra_app` di dalam transaksi
   (daftar uji akhir no. 11).
-- Tampilan di browser untuk Produk (formulir, riwayat harga di halaman ubah, daftar) belum dilihat siapa pun; hanya lolos `tsc` dan lint.
+- Tampilan di browser untuk Produk: diuji pemilik bersama patch 3.4 (konfirmasi pemilik di awal sesi patch 3.6).
 - Pencarian `contains` pada puluhan ribu produk belum diukur (daftar uji akhir no. 15).
 - Test yang memakai header `x-inertia` pada GET gagal (409) bila aset sudah di-build, karena pemeriksaan versi aset Inertia:
   pakai GET biasa, header itu hanya untuk POST, PUT, dan DELETE. Jalankan `npm run build` sebelum `cargo test` supaya sandbox
   dan Windows berperilaku sama (ditemukan di patch 3.5).
-- Tampilan Supplier dan Member di browser (termasuk menu Member yang hilang pada paket tanpa fitur itu) belum dilihat siapa
-  pun. Dua permintaan serentak yang meminta kode otomatis belum diuji dengan dua koneksi (no. 16).
+- Tampilan Supplier dan Member di browser: diuji pemilik bersama patch 3.5. Dua permintaan serentak yang meminta kode otomatis
+  belum diuji dengan dua koneksi (no. 16).
 - Gudang yang sudah berisi stok tidak boleh dinonaktifkan sembarangan: aturannya baru bisa dibuat di Phase 4
   (daftar uji akhir no. 13). Penonaktifan serentak dengan pemilihan gudang default dijaga `lock_tenant` (no. 10).
-- Patch 3.6: tampilan Akun kasir, formulir, halaman sandi, dan panel `/kasir` di browser belum dilihat siapa pun (hanya lolos
-  `tsc` dan lint); pesan di halaman Login setelah sesi berakhir diuji di server, bukan di browser. Klik ganda pada slot user
-  terakhir dan dua email kembar serentak antar tenant belum diuji dengan dua koneksi (no. 21). Halaman dengan role
-  `empatra_runtime` sungguhan belum (no. 20). Kasir belum bisa mengganti sandinya sendiri (no. 19).
+- Patch 3.6: tujuh butir uji browser (tambah kasir, `/kasir`, outlet dinonaktifkan, kasir dinonaktifkan, ganti kata sandi, email dan
+  batas user, 404 lintas tenant) lulus pada 18 Desember 2026, diuji pemilik. Klik ganda pada slot user terakhir dan dua email kembar
+  serentak antar tenant belum diuji dengan dua koneksi (no. 21). Halaman dengan role `empatra_runtime` sungguhan belum diuji lewat
+  aplikasi (no. 20; skrip SQL-nya sudah jalan di sandbox). Kasir belum bisa mengganti sandinya sendiri (no. 19).
+- Patch 3.7: skrip staging baru dijalankan di sandbox, belum di staging pemilik; bagian E runbook (alur aplikasi Phase 3) belum
+  dijalankan oleh siapa pun. Hak penuh `empatra_runtime` pada tabel tambah-saja (no. 23).

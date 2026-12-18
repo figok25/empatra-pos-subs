@@ -65,4 +65,100 @@ select (select count(*) from plans) as plans,
        (select count(*) from jobs) as jobs,
        (select count(*) from failed_jobs) as failed_jobs;
 
+-- ---------------------------------------------------------------------------------------------
+-- Tabel bisnis (Phase 3). Data uji dibuat di dalam transaksi ini dan ikut dibatalkan di akhir.
+-- Nama tabel: outlets, warehouses, categories, units, products, product_price_changes,
+-- tenant_counters, suppliers, members, user_outlets.
+-- ---------------------------------------------------------------------------------------------
+
+\echo '== B10 data uji dua tenant sebagai empatra_runtime (harapan: INSERT 0 1 empat kali, lalu id dua tenant tercetak)'
+insert into tenants (name, slug, status) values ('Probe A', 'probe-a', 'active') returning id as t1 \gset
+insert into tenants (name, slug, status) values ('Probe B', 'probe-b', 'active') returning id as t2 \gset
+insert into users (name, email, password, role, tenant_id) values ('Kasir A', 'probe-a@probe.invalid', 'x', 'cashier', :t1) returning id as u1 \gset
+insert into users (name, email, password, role, tenant_id) values ('Kasir B', 'probe-b@probe.invalid', 'x', 'cashier', :t2) returning id as u2 \gset
+\echo tenant A = :t1 , tenant B = :t2
+
+\echo '== B11 sebagai role tenant dengan scope tenant A: isi satu baris di setiap tabel bisnis (harapan: tanpa galat)'
+set local role empatra_app;
+select set_config('app.tenant_id', :'t1', true);
+insert into outlets (tenant_id, code, name) values (:t1, 'PA', 'Outlet A') returning id as o1 \gset
+insert into warehouses (tenant_id, code, name) values (:t1, 'GA', 'Gudang A');
+insert into categories (tenant_id, name) values (:t1, 'Kategori A');
+insert into units (tenant_id, name, abbreviation) values (:t1, 'Pak', 'pak') returning id as un1 \gset
+insert into suppliers (tenant_id, code, name) values (:t1, 'SUP-1', 'Supplier A');
+insert into members (tenant_id, code, name, phone, joined_on) values (:t1, 'MBR-1', 'Member A', '0800000', current_date);
+insert into tenant_counters (tenant_id, name) values (:t1, 'member');
+insert into products (tenant_id, sku, name, unit_id, buy_price, sell_price) values (:t1, 'SKU-1', 'Produk A', :un1, 1, 2);
+insert into user_outlets (tenant_id, user_id, outlet_id) values (:t1, :u1, :o1);
+
+\echo '== B12 isi tenant B dengan scope tenant B (harapan: tanpa galat)'
+select set_config('app.tenant_id', :'t2', true);
+insert into outlets (tenant_id, code, name) values (:t2, 'PB', 'Outlet B') returning id as o2 \gset
+insert into user_outlets (tenant_id, user_id, outlet_id) values (:t2, :u2, :o2);
+
+\echo '== B13 scope tenant A hanya melihat barisnya sendiri (harapan: satu baris, semua kolom = 1, outlet_tenant_b = 0)'
+select set_config('app.tenant_id', :'t1', true);
+select (select count(*) from outlets) as outlets, (select count(*) from warehouses) as warehouses,
+       (select count(*) from categories) as categories, (select count(*) from units) as units,
+       (select count(*) from products) as products, (select count(*) from suppliers) as suppliers,
+       (select count(*) from members) as members, (select count(*) from tenant_counters) as counters,
+       (select count(*) from user_outlets) as user_outlets,
+       (select count(*) from outlets where tenant_id = :t2) as outlet_tenant_b;
+
+\echo '== B14 menulis baris tenant B dengan scope tenant A harus ditolak (harapan: GALAT row-level security)'
+savepoint s14;
+insert into outlets (tenant_id, code, name) values (:t2, 'CURANG', 'Curang');
+rollback to savepoint s14;
+
+\echo '== B15 penugasan lintas tenant harus ditolak oleh kunci gabungan (harapan: dua GALAT foreign key)'
+savepoint s15a;
+insert into user_outlets (tenant_id, user_id, outlet_id) values (:t1, :u1, :o2);
+rollback to savepoint s15a;
+savepoint s15b;
+insert into user_outlets (tenant_id, user_id, outlet_id) values (:t1, :u2, :o1);
+rollback to savepoint s15b;
+
+\echo '== B16 pasangan user dan outlet tidak boleh ganda (harapan: GALAT duplicate key)'
+savepoint s16;
+insert into user_outlets (tenant_id, user_id, outlet_id) values (:t1, :u1, :o1);
+rollback to savepoint s16;
+
+\echo '== B17 riwayat harga hanya tambah (harapan: dua GALAT permission denied for table product_price_changes)'
+savepoint s17a;
+update product_price_changes set tenant_id = tenant_id;
+rollback to savepoint s17a;
+savepoint s17b;
+delete from product_price_changes;
+rollback to savepoint s17b;
+
+\echo '== B18 role tenant tidak boleh membaca users (harapan: GALAT permission denied for table users)'
+savepoint s18;
+select count(*) from users;
+rollback to savepoint s18;
+
+\echo '== B19 role tenant tanpa scope (lupa within_tenant): kosong dan tidak bisa menulis (harapan: semua 0, lalu GALAT row-level security)'
+select set_config('app.tenant_id', '', true);
+select (select count(*) from outlets) as outlets, (select count(*) from warehouses) as warehouses,
+       (select count(*) from categories) as categories, (select count(*) from units) as units,
+       (select count(*) from products) as products, (select count(*) from suppliers) as suppliers,
+       (select count(*) from members) as members, (select count(*) from tenant_counters) as counters,
+       (select count(*) from user_outlets) as user_outlets;
+savepoint s19;
+insert into outlets (tenant_id, code, name) values (:t1, 'TANPASCOPE', 'Tanpa scope');
+rollback to savepoint s19;
+
+\echo '== B20 empatra_runtime di luar within_tenant juga melihat nol baris bisnis (harapan: semua 0, termasuk tabel yang barusan terisi)'
+reset role;
+select (select count(*) from outlets) as outlets, (select count(*) from warehouses) as warehouses,
+       (select count(*) from categories) as categories, (select count(*) from units) as units,
+       (select count(*) from products) as products, (select count(*) from suppliers) as suppliers,
+       (select count(*) from members) as members, (select count(*) from tenant_counters) as counters,
+       (select count(*) from user_outlets) as user_outlets;
+
+\echo '== B21 users tanpa RLS: aplikasi menyaring tenant sendiri (harapan: UPDATE 1, UPDATE 0, lalu tenant A aktif=0 dan tenant B aktif=1)'
+update users set deactivated_at = now() where id = :u1 and tenant_id = :t1 and role = 'cashier';
+update users set deactivated_at = now() where id = :u2 and tenant_id = :t1 and role = 'cashier';
+select tenant_id, count(*) filter (where deactivated_at is null) as active_users
+from users where tenant_id in (:t1, :t2) group by tenant_id order by tenant_id;
+
 rollback;
