@@ -1,3 +1,4 @@
+mod cashiers;
 mod categories;
 mod expire_overdue;
 mod extend_trial;
@@ -18,6 +19,10 @@ mod units;
 mod void_invoice;
 mod warehouses;
 
+pub use cashiers::{
+    CashierDetails, CashierError, assigned_outlets, create_cashier, find_cashier, reset_cashier_password,
+    set_cashier_active, update_cashier,
+};
 pub use categories::{CategoryError, create_category, set_category_active, update_category};
 pub use expire_overdue::{Expired, expire_overdue};
 pub use extend_trial::{TrialError, end_trial, extend_trial};

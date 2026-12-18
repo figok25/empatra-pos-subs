@@ -56,6 +56,9 @@ Status per 14 Desember 2026, setelah Phase 2 patch 10.
 - Halaman `/platform/activity` membaca entri audit platform lewat kebijakan `audit_logs_platform_select` (`app.scope = 'platform'`, hanya dalam `AuditLog::within_platform_scope`). Hanya uji asap staging dengan role `empatra_runtime` yang membuktikannya.
 - Nomor invoice `INV-TAHUN-NNNNNN` diambil dari tabel `invoice_counters` dalam transaksi pembuatan invoice. Jangan ubah
   isi tabel itu atau isi nomor manual; restore database memulihkan penghitung bersama invoicenya.
+- Migrasi patch 3.6 menambah kolom `users.deactivated_at` dan indeks unik `(tenant_id, id)` pada `users` (membangun indeks
+  mengunci tabel sebentar; jalankan di jam sepi, daftar uji akhir no. 22), dan membuat `user_outlets` (tabel tenant). `users`
+  tetap tanpa RLS: aplikasi menulisnya di luar `within_tenant` dengan filter `tenant_id` eksplisit.
 
 ## 5. Aturan bisnis yang tertanam di kode
 
@@ -76,6 +79,9 @@ Perilaku yang sering ditanyakan:
   "Akun ditangguhkan"; alasannya hanya ada di audit, tidak ditampilkan ke tenant.
 - Langganan habis: 7 hari penuh, lalu kasir berhenti (402) sementara admin tetap bisa masuk untuk melihat tagihan dan
   membayar. Tenant tanpa langganan diperlakukan sama.
+- Kasir dinonaktifkan: tidak bisa masuk, dan sesi yang sedang berjalan keluar pada request berikutnya. Sandi baru dari admin
+  juga mengakhiri semua sesi kasir itu. Batas user paket menghitung admin dan kasir aktif; menonaktifkan membebaskan slot.
+- Outlet dinonaktifkan: penugasan kasir tetap tersimpan dan berlaku lagi saat outlet diaktifkan.
 - Pembayaran yang disetujui memulai periode baru dari saat itu; sisa waktu langganan berbayar yang belum habis ditambahkan,
   sisa trial tidak.
 - Invoice yang bukti pembayarannya menunggu tidak bisa dibatalkan dan tidak di-expire; tolak atau setujui dulu.

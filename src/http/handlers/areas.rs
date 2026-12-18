@@ -7,9 +7,10 @@ use laravel::prelude::*;
 use laravel::time::Timestamp;
 use serde_json::json;
 
+use super::tenant_context::tenant_context;
 use crate::models::{
-    AreaPolicy, Invoice, InvoiceStatus, PaymentStatus, PlatformPayment, Subscription, SubscriptionStatus, Tenant,
-    TenantAccess, User, current_tenant_id,
+    AreaPolicy, Invoice, InvoiceStatus, Outlet, PaymentStatus, PlatformPayment, Role, Subscription, SubscriptionStatus,
+    Tenant, TenantAccess, User, UserOutlet, current_tenant_id, within_tenant,
 };
 
 /// A subscription that ends within this many days is listed as ending soon (the same as the grace period).
@@ -94,7 +95,52 @@ pub async fn admin(user: Authenticated<User>) -> laravel::Result<Page> {
 pub async fn cashier(user: Authenticated<User>) -> laravel::Result<Page> {
     user.authorize(AreaPolicy::cashier_panel, ()).await?;
 
-    tenant_page("cashier/Home", &user).await
+    let (tenant, access) = tenant_context().await?;
+
+    // A cashier sells at the outlets assigned to them; an admin may sell at any active outlet. An assignment to
+    // a deactivated outlet is kept but does not count here (D80), so `assigned` tells "none assigned" from "all
+    // of them switched off".
+    let (outlets, assigned) = within_tenant(async || {
+        let active = Outlet::query()
+            .filter(Outlet::is_active.eq(true))
+            .order_by(Outlet::name.asc())
+            .order_by(Outlet::id.asc())
+            .get()
+            .await?;
+
+        if user.role == Role::TenantAdmin {
+            let total = active.len();
+            return Ok((active, total));
+        }
+
+        let rows = UserOutlet::query()
+            .filter(UserOutlet::user_id.eq(user.id))
+            .get()
+            .await?;
+        let mine: Vec<Outlet> = active
+            .into_iter()
+            .filter(|outlet| rows.iter().any(|row| row.outlet_id == outlet.id))
+            .collect();
+
+        Ok((mine, rows.len()))
+    })
+    .await?;
+
+    Ok(inertia::render(
+        "cashier/Home",
+        props! {
+            "name" => &user.name,
+            "role" => user.role,
+            "tenant" => &tenant.name,
+            "tenantId" => tenant.id,
+            "access" => access,
+            "outlets" => outlets
+                .iter()
+                .map(|outlet| json!({ "id": outlet.id, "code": &outlet.code, "name": &outlet.name }))
+                .collect::<Vec<_>>(),
+            "assigned" => assigned,
+        },
+    ))
 }
 
 async fn tenant_page(component: &str, user: &User) -> laravel::Result<Page> {

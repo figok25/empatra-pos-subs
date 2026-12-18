@@ -54,6 +54,8 @@ Sejak Phase 3 patch 3.1, pernyataan itu tidak ditulis tangan lagi: akhir migrasi
 `users`, `tenants`, `plans`, `subscriptions`, `platform_settings`, `invoices`, `invoice_counters`, `platform_payments`, `sessions`, `cache`, `jobs`, dan tabel platform lain tidak diberi RLS. Login mencari user
 sebelum tenant diketahui, dan session, cache, serta queue berjalan di luar scope tenant.
 
+`users` ditulis dan dibaca di luar `within_tenant`, dengan filter `tenant_id` eksplisit di setiap query (`actions/cashiers.rs`). Tabel anak yang menunjuk `users` (`user_outlets`) memakai FK gabungan ke indeks unik `(tenant_id, id)` pada `users`; entri audit tentang user ditulis di dalam `within_tenant` pada transaksi yang sama.
+
 ## Audit log
 
 `audit_logs` memakai satu tabel untuk tenant dan platform. `tenant_id` kosong berarti tindakan platform, yang

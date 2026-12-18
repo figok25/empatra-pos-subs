@@ -22,6 +22,7 @@ const menu = [
     { label: 'Produk', href: '/admin/products' },
     { label: 'Supplier', href: '/admin/suppliers' },
     { label: 'Member', href: '/admin/members', feature: 'members' as const },
+    { label: 'Akun kasir', href: '/admin/cashiers' },
     { label: 'Tagihan', href: '/admin/billing' },
 ];
 

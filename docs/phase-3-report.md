@@ -13,8 +13,9 @@ Rencana ada di `docs/phase-3-proposal.md`. Kalau ada konflik, bagian "Keputusan"
 | 3.3 | Kategori dan Satuan (daftar, tambah, ubah, aktifkan, nonaktifkan) | migrasi `create_categories_table`, `create_units_table`; `models/category.rs`, `unit.rs`; `actions/categories.rs`, `units.rs`, `unique_text.rs`; `handlers/categories.rs`, `units.rs` dan `*_activation.rs`; `pages/admin/categories/`, `units/`; `tests/categories_and_units.rs` |
 | 3.4 | Produk (SKU, barcode, kategori, satuan, harga beli dan jual, stok minimum), batas `max_products`, riwayat harga | migrasi `create_products_table`, `create_product_price_changes_table`; `tenant_table::secure_append_only`; `models/product.rs`; `actions/products.rs`; `handlers/products.rs`, `product_activation.rs`; `pages/admin/products/`; `tests/products.rs` |
 | 3.5 | Supplier dan Member, kode otomatis (`tenant_counters`), fitur Member mengikuti paket | migrasi `create_tenant_counters_table`, `create_suppliers_table`, `create_members_table`; `models/supplier.rs`, `member.rs`; `actions/numbered_code.rs`, `suppliers.rs`, `members.rs`; `handlers/suppliers.rs`, `members.rs` dan `*_activation.rs`; `middleware/feature_gate.rs`; `pages/admin/suppliers/`, `members/`; `tests/suppliers_and_members.rs` |
+| 3.6 | Akun kasir dan penugasan outlet: tambah, ubah, aktifkan dan nonaktifkan, atur ulang sandi; login menolak user nonaktif dan sesi yang sedang berjalan berakhir; panel `/kasir` menampilkan outlet yang ditugaskan | migrasi `add_deactivation_to_users_table`, `create_user_outlets_table`; `models/user_outlet.rs`; `actions/cashiers.rs`; `handlers/cashiers.rs`, `cashier_activation.rs`, `cashier_passwords.rs`; `handlers/auth.rs`, `middleware/tenant_resolve.rs`, `handlers/areas.rs`; `pages/admin/cashiers/`, `components/CashierForm.tsx`; `tests/cashiers.rs` |
 
-Jumlah test: 212 setelah patch 3.1 (197 ditambah 15 di `outlets.rs`), 226 setelah patch 3.2 (14 di `warehouses.rs`), 240 setelah patch 3.3 (14 di `categories_and_units.rs`), 257 setelah patch 3.4 (17 di `products.rs`), 272 setelah patch 3.5 (15 di `suppliers_and_members.rs`).
+Jumlah test: 212 setelah patch 3.1 (197 ditambah 15 di `outlets.rs`), 226 setelah patch 3.2 (14 di `warehouses.rs`), 240 setelah patch 3.3 (14 di `categories_and_units.rs`), 257 setelah patch 3.4 (17 di `products.rs`), 272 setelah patch 3.5 (15 di `suppliers_and_members.rs`). 287 setelah patch 3.6 (15 di `cashiers.rs`).
 
 ## 2. Keputusan
 
@@ -95,6 +96,35 @@ butir 14 sampai 16.
   berjalan SEBELUM `resolve_tenant`, jadi `current_tenant_id()` kosong di sana; tenant diambil dari `request.user()` (sumber yang
   sama dengan `resolve_tenant`). Test pertama menangkap menu Member yang tidak pernah tampil.
 - **D75 Audit.** Hanya aktifkan dan nonaktifkan supplier dan member (`supplier.activated` dan seterusnya), seperti D51.
+- **D76 Kolom dan indeks `users`.** `users.deactivated_at` (kosong untuk semua user lama, jadi mereka tetap bisa masuk) dan indeks
+  unik `(tenant_id, id)` sebagai sasaran FK gabungan dari tabel tenant. Super Admin tidak punya tenant; nilai kosong tidak
+  bentrok di indeks unik. Migrasi diuji pada database berisi dan database kosong.
+- **D77 User nonaktif.** Login memakai `validate` lalu `login` (bukan `attempt`): sandi diperiksa dulu, baru status, sehingga
+  pesan "Akun ini dinonaktifkan. Hubungi admin usaha Anda." tidak membocorkan keberadaan email. `resolve_tenant` mengeluarkan
+  sesi yang sedang berjalan dan mengalihkan ke login dengan pesan yang sama (user sudah dimuat, tanpa query tambahan). Admin
+  hanya mengelola kasir tenantnya; admin lain, Super Admin, dan user tenant lain adalah 404, jadi admin tidak bisa
+  menonaktifkan dirinya sendiri. Pesan login salah kini "Email atau password salah." (Indonesia).
+- **D78 Atur ulang sandi.** Admin mengisi sandi baru di halaman terpisah (minimal 8, maksimal 72 karakter, label "kata sandi
+  baru"). Hash baru mengubah sidik jari sesi, jadi semua sesi dan cookie "ingat saya" kasir itu berakhir di request berikutnya
+  (terbukti test). Mengaktifkan kembali tidak mengubah sandi. Kasir belum bisa mengganti sandinya sendiri (daftar uji akhir no. 19).
+- **D79 Penugasan.** `user_outlets` (tabel tenant, `secure`): FK gabungan `(tenant_id, user_id)` ke `users` dan
+  `(tenant_id, outlet_id)` ke `outlets`, pasangan unik. Diatur lewat kotak centang di formulir tambah dan ubah, dalam satu
+  transaksi; hanya outlet aktif milik tenant yang boleh dipilih (422 bila tidak, seluruh permintaan dibatalkan).
+- **D80 Outlet nonaktif.** Penugasan tetap tersimpan dan tidak dihapus; formulir hanya mengubah penugasan ke outlet aktif.
+  Panel `/kasir` hanya menampilkan irisan penugasan dan outlet aktif; mengaktifkan outlet kembali memulihkan akses. Pesan
+  kosong dibedakan: "Belum ditugaskan ke outlet" dan "Semua outlet Anda sedang tidak aktif". Menonaktifkan outlet tidak ditolak
+  karena ada penugasan (sejalan D62). Admin yang membuka `/kasir` melihat semua outlet aktif (asumsi dari blueprint 3.4: admin
+  juga boleh berjualan).
+- **D81 Batas `max_users`.** Yang dihitung: admin dan kasir tenant yang `deactivated_at`-nya kosong (Super Admin tidak). Urutan
+  kunci: `lock_tenant`, `PlanLimits::of`, hitung, `ensure_room(Limited::Users)`, tulis `users` di luar `within_tenant`, lalu
+  `within_tenant { penugasan, audit }` dalam transaksi yang sama. Aktifkan kembali diperiksa seperti tambah (D47).
+- **D82 Email dan sandi awal.** Email disimpan huruf kecil, unik se-platform ("Email sudah dipakai.", D53). Pemeriksaan di aksi;
+  indeks unik `users.email` menjaga balapan antar tenant. Sandi awal diisi admin, minimal 8 karakter.
+- **D83 Audit.** `user.created`, `user.activated`, `user.deactivated`, `user.password_reset`, `user.outlets_assigned` (kode
+  outlet yang ditambah dan dicabut). Sandi tidak pernah masuk entri. Mengubah nama atau email saja tidak diaudit. Ini
+  menyimpang dari D51 karena user menyangkut keamanan.
+- **D84 Antarmuka.** Menu "Akun kasir" (`/admin/cashiers`; menu "Kasir" sudah dipakai panel penjualan), daftar 25 baris dengan
+  pencarian nama atau email dan filter status. Halaman Login menampilkan `FlashError`.
 - **D54 Job tenant.** Pemblokiran job untuk tenant ditangguhkan ditunda ke Phase 4 (daftar uji akhir no. 12).
 
 ## 3. Cara memverifikasi di Windows
@@ -104,7 +134,7 @@ cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo test --no-fail-fast
 npm ci; npm run check:fix; npm run types:check; npm run check
-laravel migrate        # database berisi: hanya satu migrasi baru
+laravel migrate        # database berisi: hanya migrasi baru patch ini (3.6: dua)
 ```
 
 ## 4. Belum terbukti
@@ -121,3 +151,7 @@ laravel migrate        # database berisi: hanya satu migrasi baru
   pun. Dua permintaan serentak yang meminta kode otomatis belum diuji dengan dua koneksi (no. 16).
 - Gudang yang sudah berisi stok tidak boleh dinonaktifkan sembarangan: aturannya baru bisa dibuat di Phase 4
   (daftar uji akhir no. 13). Penonaktifan serentak dengan pemilihan gudang default dijaga `lock_tenant` (no. 10).
+- Patch 3.6: tampilan Akun kasir, formulir, halaman sandi, dan panel `/kasir` di browser belum dilihat siapa pun (hanya lolos
+  `tsc` dan lint); pesan di halaman Login setelah sesi berakhir diuji di server, bukan di browser. Klik ganda pada slot user
+  terakhir dan dua email kembar serentak antar tenant belum diuji dengan dua koneksi (no. 21). Halaman dengan role
+  `empatra_runtime` sungguhan belum (no. 20). Kasir belum bisa mengganti sandinya sendiri (no. 19).

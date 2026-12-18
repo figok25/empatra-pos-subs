@@ -12,6 +12,7 @@ mod supplier;
 mod tenant;
 mod unit;
 mod user;
+mod user_outlet;
 mod warehouse;
 
 pub use audit_log::AuditLog;
@@ -29,4 +30,5 @@ pub(crate) use tenant::set_current_tenant_id;
 pub use tenant::{Tenant, TenantFactory, TenantStatus, current_tenant_id, within_tenant};
 pub use unit::{Unit, UnitDetails, UnitFactory};
 pub use user::{AreaPolicy, Role, User, UserFactory};
+pub use user_outlet::UserOutlet;
 pub use warehouse::{Warehouse, WarehouseDetails, WarehouseFactory};

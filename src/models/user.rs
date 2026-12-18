@@ -26,6 +26,8 @@ pub struct User {
     pub role: Role,
     pub tenant_id: Option<u64>,
     pub email_verified_at: Option<Timestamp>,
+    /// Set when an admin deactivates the user; empty for a user who may sign in.
+    pub deactivated_at: Option<Timestamp>,
     #[serde(skip)]
     pub password: PasswordHash,
     #[serde(skip)]
@@ -76,6 +78,10 @@ impl UserFactory {
     pub fn cashier(self, tenant: &Tenant) -> Self {
         let tenant_id = tenant.id;
         self.state(move |user, _| user.role(Role::Cashier).tenant_id(Some(tenant_id)))
+    }
+
+    pub fn deactivated(self) -> Self {
+        self.state(|user, _| user.deactivated_at(laravel::now()))
     }
 
     pub fn unverified(self) -> Self {

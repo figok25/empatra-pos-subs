@@ -3,10 +3,10 @@ use laravel::http::middleware::PreventRequestForgery;
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    activity, areas, auth, billing, categories, category_activation, dashboard, invoice_requests, invoices,
-    member_activation, members, outlet_activation, outlets, payments, plans, platform_settings, product_activation,
-    products, supplier_activation, suppliers, tenant_contacts, tenants, trial_extensions, trials, unit_activation,
-    units, warehouse_activation, warehouses,
+    activity, areas, auth, billing, cashier_activation, cashier_passwords, cashiers, categories, category_activation,
+    dashboard, invoice_requests, invoices, member_activation, members, outlet_activation, outlets, payments, plans,
+    platform_settings, product_activation, products, supplier_activation, suppliers, tenant_contacts, tenants,
+    trial_extensions, trials, unit_activation, units, warehouse_activation, warehouses,
 };
 use crate::http::middleware::{Feature, Needs, check_subscription, require_feature, resolve_tenant};
 
@@ -70,6 +70,15 @@ pub fn routes(route: &mut Router) {
                 route.put("/admin/outlets/{outlet}", outlets::update);
                 route.post("/admin/outlets/{outlet}/activation", outlet_activation::store);
                 route.delete("/admin/outlets/{outlet}/activation", outlet_activation::destroy);
+                route.get("/admin/cashiers", cashiers::index);
+                route.get("/admin/cashiers/create", cashiers::create);
+                route.post("/admin/cashiers", cashiers::store);
+                route.get("/admin/cashiers/{cashier}/edit", cashiers::edit);
+                route.put("/admin/cashiers/{cashier}", cashiers::update);
+                route.get("/admin/cashiers/{cashier}/password", cashier_passwords::edit);
+                route.put("/admin/cashiers/{cashier}/password", cashier_passwords::update);
+                route.post("/admin/cashiers/{cashier}/activation", cashier_activation::store);
+                route.delete("/admin/cashiers/{cashier}/activation", cashier_activation::destroy);
                 route.get("/admin/categories", categories::index);
                 route.get("/admin/categories/create", categories::create);
                 route.post("/admin/categories", categories::store);

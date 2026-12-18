@@ -1,4 +1,5 @@
 import { Form } from '@inertiajs/react';
+import FlashError from '../../components/FlashError';
 
 export default function Login() {
     return (
@@ -12,6 +13,8 @@ export default function Login() {
                 {({ errors, processing }) => (
                     <>
                         <h1 className="text-lg font-semibold">Masuk ke Empatra POS</h1>
+
+                        <FlashError />
 
                         <div className="space-y-1">
                             <label htmlFor="email" className="text-sm font-medium">
