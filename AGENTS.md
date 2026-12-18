@@ -49,7 +49,8 @@ Baca sesuai urutan sebelum mengerjakan fitur baru:
 8. `docs/staging-results-2026-12-15.md` — hasil uji asap staging tiruan; menutup Phase 2.
 9. `docs/final-test-checklist.md` — uji menyeluruh akhir proyek; tambahkan butir bila ada yang belum terbukti dan ditunda.
 10. `docs/phase-0-report.md` — validasi framework dan cara kerja antar-sesi.
-11. `Empatra_POS_Blueprint_v1.md` — kebutuhan produk; keputusan di laporan mengalahkan blueprint.
+11. `docs/phase-3-report.md`, `docs/phase-4-proposal.md`, `docs/phase-4-report.md` — keputusan Phase 3 (D45 sampai D84) dan Phase 4 (D85 dan seterusnya).
+12. `Empatra_POS_Blueprint_v1.md` — kebutuhan produk; keputusan di laporan mengalahkan blueprint.
 
 ## Skills
 

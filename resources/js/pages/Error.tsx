@@ -1,4 +1,4 @@
-import { Link } from '@inertiajs/react';
+import { Link, usePage } from '@inertiajs/react';
 
 interface Props {
     error: {
@@ -52,7 +52,12 @@ const reasonPhrases = new Set([
     'Service Unavailable',
 ]);
 
+/** The message of a 403 that closes a page because the plan lacks a feature (`feature_gate.rs`). */
+const isPlanFeatureBlock = (status: number, message: string) =>
+    status === 403 && message.startsWith('Fitur ') && message.includes('paket Anda');
+
 export default function Error({ error }: Props) {
+    const { role } = usePage<{ role?: string | null }>().props;
     const heading = title[error.status] ?? 'Terjadi kesalahan';
     const text = reasonPhrases.has(error.message)
         ? (explanation[error.status] ?? 'Terjadi kesalahan. Coba lagi sebentar lagi.')
@@ -64,6 +69,17 @@ export default function Error({ error }: Props) {
                 <p className="text-sm text-zinc-500">Kode {error.status}</p>
                 <h1 className="text-lg font-semibold">{heading}</h1>
                 <p className="text-sm text-zinc-600">{text}</p>
+                {isPlanFeatureBlock(error.status, error.message) &&
+                    (role === 'tenant_admin' ? (
+                        <Link
+                            href="/admin/billing"
+                            className="inline-block rounded-md bg-zinc-900 px-3 py-2 text-sm text-white"
+                        >
+                            Lihat paket
+                        </Link>
+                    ) : role === 'cashier' ? (
+                        <p className="text-sm text-zinc-600">Hubungi admin usaha Anda.</p>
+                    ) : null)}
                 <div className="flex gap-3 text-sm">
                     <button type="button" onClick={() => window.history.back()} className="underline">
                         Kembali

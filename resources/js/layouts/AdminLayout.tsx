@@ -1,9 +1,11 @@
 import { Link, usePage } from '@inertiajs/react';
+import { useState } from 'react';
 import FlashError from '../components/FlashError';
 import type { ReactNode } from 'react';
 import LogoutButton from '../components/LogoutButton';
 import SubscriptionNotice from '../components/SubscriptionNotice';
 import type { Access } from '../types/access';
+import { dashboard, isActive, menuGroups, type MenuItem } from './adminMenu';
 
 interface Props {
     tenant: string;
@@ -12,41 +14,63 @@ interface Props {
     children: ReactNode;
 }
 
-const menu = [
-    { label: 'Dashboard', href: '/admin' },
-    { label: 'Kasir', href: '/kasir' },
-    { label: 'Outlet', href: '/admin/outlets' },
-    { label: 'Gudang', href: '/admin/warehouses' },
-    { label: 'Kategori', href: '/admin/categories' },
-    { label: 'Satuan', href: '/admin/units' },
-    { label: 'Produk', href: '/admin/products' },
-    { label: 'Supplier', href: '/admin/suppliers' },
-    { label: 'Member', href: '/admin/members', feature: 'members' as const },
-    { label: 'Akun kasir', href: '/admin/cashiers' },
-    { label: 'Tagihan', href: '/admin/billing' },
-];
-
 export default function AdminLayout({ tenant, name, access, children }: Props) {
     const { url, props } = usePage<{ features?: { members: boolean } }>();
-    const visible = menu.filter((item) => !item.feature || props.features?.[item.feature]);
+    const shown = (item: MenuItem) => !item.feature || props.features?.[item.feature];
+    const groups = menuGroups
+        .map((group) => ({ ...group, items: group.items.filter(shown) }))
+        .filter((group) => group.items.length > 0);
+
+    // On a narrow screen a group folds; the one holding the current page starts open. From `md` up every group
+    // is always shown.
+    const [open, setOpen] = useState<Set<string>>(
+        () =>
+            new Set(
+                groups.filter((group) => group.items.some((item) => isActive(url, item))).map((group) => group.label),
+            ),
+    );
+    const toggle = (label: string) =>
+        setOpen((current) => {
+            const next = new Set(current);
+            if (!next.delete(label)) next.add(label);
+            return next;
+        });
+
+    const link = (item: MenuItem) => (
+        <Link
+            key={item.href}
+            href={item.href}
+            className={`rounded-md px-3 py-2 text-sm whitespace-nowrap ${
+                isActive(url, item) ? 'bg-zinc-900 text-white' : 'hover:bg-zinc-100'
+            }`}
+        >
+            {item.label}
+        </Link>
+    );
 
     return (
         <div className="flex min-h-screen flex-col bg-zinc-50 text-zinc-800 md:flex-row">
             <aside className="border-b border-zinc-200 bg-white md:w-56 md:border-r md:border-b-0">
                 <div className="px-4 py-3 text-base font-semibold">Empatra POS</div>
-                <nav className="flex gap-1 overflow-x-auto px-2 pb-2 md:flex-col md:pb-0">
-                    {visible.map((item) => (
-                        <Link
-                            key={item.href}
-                            href={item.href}
-                            className={`rounded-md px-3 py-2 text-sm whitespace-nowrap ${
-                                url === item.href || (item.href !== '/admin' && url.startsWith(item.href))
-                                    ? 'bg-zinc-900 text-white'
-                                    : 'hover:bg-zinc-100'
-                            }`}
-                        >
-                            {item.label}
-                        </Link>
+                <nav className="flex flex-col gap-1 px-2 pb-2">
+                    {link(dashboard)}
+                    {groups.map((group) => (
+                        <div key={group.label} className="flex flex-col gap-1">
+                            <button
+                                type="button"
+                                onClick={() => toggle(group.label)}
+                                aria-expanded={open.has(group.label)}
+                                className="flex items-center justify-between px-3 pt-2 text-xs font-semibold tracking-wide text-zinc-500 uppercase md:cursor-default"
+                            >
+                                {group.label}
+                                <span aria-hidden className="md:hidden">
+                                    {open.has(group.label) ? '−' : '+'}
+                                </span>
+                            </button>
+                            <div className={`${open.has(group.label) ? 'flex' : 'hidden'} flex-col gap-1 md:flex`}>
+                                {group.items.map(link)}
+                            </div>
+                        </div>
                     ))}
                 </nav>
             </aside>

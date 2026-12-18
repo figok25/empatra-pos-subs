@@ -464,6 +464,12 @@ async fn a_plan_without_members_closes_the_member_pages_but_keeps_the_data_and_t
         .assert_ok()
         .assert_inertia()
         .equals("features.members", false);
+    // The error page needs the role to decide who gets the link to the billing page.
+    app.get("/admin/suppliers")
+        .acting_as(&shop.admin)
+        .await
+        .assert_inertia()
+        .equals("role", "tenant_admin");
     assert_eq!(codes_of_members(&shop.tenant).await?, ["MBR-000001"]);
 
     Ok(())
