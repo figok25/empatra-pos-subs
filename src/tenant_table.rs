@@ -19,8 +19,30 @@ pub async fn secure(tx: &mut AnyTransaction<'_>, table: &str) -> laravel::Result
 
 /// Like `secure`, for a table whose rows are only ever appended (a history): `empatra_app` may read its own
 /// tenant's rows and insert, never update or delete.
+///
+/// It also takes `update` and `delete` away from `empatra_runtime`, the login the application connects with in
+/// production (`docs/database-production.md`): by default that role holds every right on every table of the owner.
 pub async fn secure_append_only(tx: &mut AnyTransaction<'_>, table: &str) -> laravel::Result<()> {
-    apply(tx, table, "select, insert").await
+    apply(tx, table, "select, insert").await?;
+    revoke_runtime_writes(tx, table).await
+}
+
+/// Takes `update` and `delete` on `table` away from `empatra_runtime`. The role exists only where production-style
+/// roles were set up (staging, production), not in a local or test database that connects as a superuser, so the
+/// statement runs only when the role is there. `secure_append_only` calls this; it is public for an append-only
+/// table that was secured before the helper did.
+pub async fn revoke_runtime_writes(tx: &mut AnyTransaction<'_>, table: &str) -> laravel::Result<()> {
+    let statement = format!(
+        "do $$ begin \
+            if exists (select 1 from pg_roles where rolname = 'empatra_runtime') then \
+                revoke update, delete on {table} from empatra_runtime; \
+            end if; \
+        end $$"
+    );
+
+    tx.query(AssertSqlSafe(statement.as_str())).statement().await?;
+
+    Ok(())
 }
 
 async fn apply(tx: &mut AnyTransaction<'_>, table: &str, rights: &str) -> laravel::Result<()> {

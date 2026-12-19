@@ -19,6 +19,7 @@ pub mod plans;
 pub mod platform_settings;
 pub mod product_activation;
 pub mod products;
+pub mod stocks;
 pub mod supplier_activation;
 pub mod suppliers;
 pub mod tenant_contacts;

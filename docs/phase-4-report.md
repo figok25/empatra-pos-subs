@@ -8,7 +8,7 @@ blueprint v1. Phase 3 sudah di `main` (commit `735617f` dan `ee48508`); Phase 4 
 | Patch | Isi | Test | Status |
 |---|---|---|---|
 | 4.0 | Menu admin dikelompokkan (Dashboard, Master, Transaksi, Sistem; lipat di layar sempit); tombol "Lihat paket" pada halaman 403 fitur paket (admin tenant), "Hubungi admin usaha Anda" untuk kasir; peran pengguna dibagikan sebagai prop Inertia `role` | 287 lulus (tanpa test baru; satu test diperluas) | Menunggu uji pemilik |
-| 4.1 | Ledger stok | | Belum |
+| 4.1 | Ledger stok: `stocks`, `stock_movements` (tambah-saja), `post_stock_changes` (kunci berurut), halaman Stok (baca saja), gudang berstok tidak bisa dinonaktifkan, pencabutan `UPDATE`/`DELETE` runtime (D96) | 9 test baru; skrip staging A3 sampai A17 dan B13 sampai B22 diperluas; `docs/concurrency-checks.sh` | Menunggu uji pemilik |
 | 4.2 | Penyesuaian stok dan nomor dokumen | | Belum |
 | 4.3 | Pengeluaran | | Belum |
 | 4.4 | Pembelian | | Belum |
@@ -58,6 +58,13 @@ keputusan 1 sampai 14 proposal, D99 sampai D102 untuk tambahan.
 - **D101** Riwayat kasir: kasir hanya melihat transaksinya sendiri dan tidak bisa void.
 - **D102** Ekspor CSV/XLSX ditunda ke Phase 5 bersama laporan; pembelian punya kolom tanggal jatuh tempo opsional (tanpa pengingat).
 
-## 3. Belum terbukti
+## 3. Temuan patch 4.1
+
+- **Test dua koneksi tidak mungkin di test Rust.** Tiap test berjalan dalam transaksi yang tidak pernah di-commit (`docs/testing.md` crate), jadi koneksi kedua tidak melihat datanya. Proposal menyebut "test dua koneksi"; yang dibuat gantinya adalah `docs/concurrency-checks.sh`, dua sesi `psql` sungguhan pada tabel yang sama. Hasil di sandbox (PostgreSQL 17, role sungguhan): sesi kedua menunggu 1,5 detik dan melihat stok nol, `CHECK` menolak pengurangan nekat, dua dokumen berurutan terbalik selesai tanpa deadlock, kontrol berurutan terbalik memang deadlock, dan penonaktifan gudang menunggu pengiriman stok yang sedang berjalan. Ini membuktikan **pola kunci di database**, bukan aksi Rust itu sendiri; aksi Rust diuji untuk logika dan atomisitas dalam satu koneksi. Butir 28 daftar uji akhir mencatat sisanya.
+- **Urutan kunci tetap:** gudang (bersama, menurut id), lalu baris `stocks` (menurut gudang dan produk), lalu nomor dokumen. Penonaktifan gudang mengambil kunci eksklusif pada baris gudang sebelum membaca saldo.
+- **D96 terbukti dengan role sungguhan:** migrasi dijalankan sebagai `empatra_owner` dengan default privileges produksi; `empatra_runtime` hanya punya `INSERT, SELECT` pada `product_price_changes` dan `stock_movements`. Di database lokal tanpa role itu, `REVOKE` dilewati.
+- **`stocks` dibuat saat mutasi pertama** (upsert `ON CONFLICT DO NOTHING`, lalu `FOR UPDATE`); tanpa baris berarti nol. Halaman Stok hanya menampilkan pasangan yang pernah bergerak.
+
+## 4. Belum terbukti
 
 Lihat `docs/final-test-checklist.md` butir 24 sampai 27 (ditambahkan di patch 4.0).

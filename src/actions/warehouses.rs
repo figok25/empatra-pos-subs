@@ -1,11 +1,12 @@
-use laravel::db;
+use laravel::db::{self, col};
 use laravel::errors::Status;
 use laravel::model::{create, update};
+use laravel::numeric::Decimal;
 use laravel::prelude::*;
 use serde_json::json;
 
 use crate::actions::lock::lock_tenant;
-use crate::models::{AuditLog, Outlet, User, Warehouse, WarehouseDetails, current_tenant_id, within_tenant};
+use crate::models::{AuditLog, Outlet, Stock, User, Warehouse, WarehouseDetails, current_tenant_id, within_tenant};
 
 /// How many outlet names a refusal lists before it says "and others".
 const NAMED_OUTLETS: usize = 3;
@@ -18,6 +19,9 @@ pub enum WarehouseError {
     #[error("Gudang ini masih menjadi gudang default outlet {outlets}. Ganti gudang default outlet itu lebih dulu.")]
     #[status(409)]
     DefaultOfOutlets { outlets: String },
+    #[error("Gudang ini masih menyimpan stok. Kosongkan stoknya lebih dulu, misalnya lewat penyesuaian stok.")]
+    #[status(409)]
+    HoldsStock,
 }
 
 fn active_tenant() -> laravel::Result<u64> {
@@ -103,6 +107,25 @@ pub async fn set_warehouse_active(actor: &User, id: u64, active: bool) -> larave
             }
 
             if !active {
+                // Stock is posted under a shared lock on the warehouse row (`post_stock_changes`). Taking it
+                // exclusively waits for a posting in flight, so its stock is seen below, and a posting that
+                // comes after sees the warehouse inactive.
+                db::table("warehouses")
+                    .filter(col("id").eq(warehouse.id as i64))
+                    .lock_for_update()
+                    .value::<i64>("id")
+                    .await?
+                    .or_abort(404)?;
+
+                let holds_stock = Stock::query()
+                    .filter(Stock::warehouse_id.eq(warehouse.id) & Stock::quantity.gt(Decimal::from(0)))
+                    .exists()
+                    .await?;
+
+                if holds_stock {
+                    return Err(WarehouseError::HoldsStock.into());
+                }
+
                 let dependents = Outlet::query()
                     .filter(Outlet::default_warehouse_id.eq(warehouse.id))
                     .order_by(Outlet::name.asc())

@@ -15,27 +15,27 @@ join pg_roles m on m.oid = am.member
 join pg_roles g on g.oid = am.roleid
 where g.rolname = 'empatra_app';
 
-\echo '== A3 tabel dengan RLS (harapan: 11 baris, semuanya rls=t force=t: audit_logs, categories, members, outlets, product_price_changes, products, suppliers, tenant_counters, units, user_outlets, warehouses)'
+\echo '== A3 tabel dengan RLS (harapan: 13 baris, semuanya rls=t force=t: audit_logs, categories, members, outlets, product_price_changes, products, stock_movements, stocks, suppliers, tenant_counters, units, user_outlets, warehouses)'
 select relname, relrowsecurity as rls, relforcerowsecurity as force
 from pg_class
 where relkind = 'r' and relnamespace = 'public'::regnamespace and (relrowsecurity or relforcerowsecurity)
 order by relname;
 
-\echo '== A4 kebijakan (harapan: 13 baris: tiga kebijakan audit_logs (audit_logs_insert INSERT, audit_logs_platform_select SELECT, audit_logs_select SELECT) dan tenant_isolation ALL pada sepuluh tabel bisnis)'
+\echo '== A4 kebijakan (harapan: 15 baris: tiga kebijakan audit_logs (audit_logs_insert INSERT, audit_logs_platform_select SELECT, audit_logs_select SELECT) dan tenant_isolation ALL pada dua belas tabel bisnis)'
 select tablename, policyname, cmd from pg_policies order by tablename, policyname;
 
-\echo '== A5 hak empatra_app (harapan: audit_logs dan product_price_changes hanya INSERT,SELECT; sembilan tabel bisnis lain DELETE,INSERT,SELECT,UPDATE; tidak ada tabel lain, terutama bukan users atau tabel platform)'
+\echo '== A5 hak empatra_app (harapan: audit_logs, product_price_changes dan stock_movements hanya INSERT,SELECT; sepuluh tabel bisnis lain, termasuk stocks, DELETE,INSERT,SELECT,UPDATE; tidak ada tabel lain, terutama bukan users atau tabel platform)'
 select table_name, string_agg(privilege_type, ',' order by privilege_type) as privileges
 from information_schema.role_table_grants
 where grantee = 'empatra_app'
 group by table_name order by table_name;
 
-\echo '== A6 hak empatra_runtime pada tabel aplikasi (harapan: SELECT,INSERT,UPDATE,DELETE untuk semua tabel di bawah)'
+\echo '== A6 hak empatra_runtime pada tabel aplikasi (harapan: DELETE,INSERT,SELECT,UPDATE untuk semua tabel di bawah, kecuali product_price_changes dan stock_movements yang hanya INSERT,SELECT: D96 mencabut UPDATE dan DELETE)'
 select table_name, string_agg(privilege_type, ',' order by privilege_type) as privileges
 from information_schema.role_table_grants
 where grantee = 'empatra_runtime' and table_name in
   ('audit_logs','users','tenants','plans','subscriptions','invoices','invoice_counters','platform_payments','platform_settings','jobs','failed_jobs','sessions','cache',
-   'outlets','warehouses','categories','units','products','product_price_changes','tenant_counters','suppliers','members','user_outlets')
+   'outlets','warehouses','categories','units','products','product_price_changes','stocks','stock_movements','tenant_counters','suppliers','members','user_outlets')
 group by table_name order by table_name;
 
 \echo '== A7 indeks pengaman (harapan: tiga baris)'
@@ -43,7 +43,7 @@ select indexname from pg_indexes
 where indexname in ('subscriptions_one_open_per_tenant', 'platform_payments_one_open_per_invoice', 'invoices_number_unique')
 order by indexname;
 
-\echo '== A8 jumlah migrasi (harapan: 28 setelah patch 3.6; tambah satu per migrasi baru)'
+\echo '== A8 jumlah migrasi (harapan: 31 setelah patch 4.1; tambah satu per migrasi baru)'
 select count(*) as migrations from migrations;
 
 \echo '== A9 jumlah baris audit platform, untuk dibandingkan dengan B3 (catat angkanya)'
@@ -80,9 +80,9 @@ join pg_class k on k.relname = c.table_name and k.relnamespace = 'public'::regna
 where c.table_schema = 'public' and c.column_name = 'tenant_id' and not k.relrowsecurity
 order by c.table_name;
 
-\echo '== A16 indeks (tenant_id, id) sasaran kunci gabungan (harapan: 11 baris: sepuluh tabel bisnis dan users_tenant_id_id_unique)'
+\echo '== A16 indeks (tenant_id, id) sasaran kunci gabungan (harapan: 13 baris: dua belas tabel bisnis dan users_tenant_id_id_unique)'
 select indexname from pg_indexes where schemaname = 'public' and indexname like '%tenant_id_id_unique' order by indexname;
 
-\echo '== A17 kunci asing gabungan dua kolom (harapan: enam baris: outlets>warehouses, product_price_changes>products, products>categories, products>units, user_outlets>outlets, user_outlets>users)'
+\echo '== A17 kunci asing gabungan dua kolom (harapan: sepuluh baris: outlets>warehouses, product_price_changes>products, products>categories, products>units, stock_movements>products, stock_movements>warehouses, stocks>products, stocks>warehouses, user_outlets>outlets, user_outlets>users)'
 select conrelid::regclass as child, confrelid::regclass as parent
 from pg_constraint where contype = 'f' and array_length(conkey, 1) = 2 order by 1, 2;

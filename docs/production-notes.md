@@ -60,6 +60,11 @@ Status per 14 Desember 2026, setelah Phase 2 patch 10.
   mengunci tabel sebentar; jalankan di jam sepi, daftar uji akhir no. 22), dan membuat `user_outlets` (tabel tenant). `users`
   tetap tanpa RLS: aplikasi menulisnya di luar `within_tenant` dengan filter `tenant_id` eksplisit.
 
+Tabel tambah-saja (`product_price_changes`, `stock_movements`): `empatra_runtime` tidak memegang `UPDATE` dan `DELETE` pada keduanya
+(migrasi `secure_append_only` dan `revoke_runtime_writes`, hanya bila role `empatra_runtime` ada). Bila tabel baru dibuat dengan
+SQL di luar migrasi, jalankan pencabutan yang sama. Kunci baris stok diperiksa dengan `docs/concurrency-checks.sh` (dua sesi
+`psql`), dijalankan sebagai `empatra_runtime` pada staging.
+
 ## 5. Aturan bisnis yang tertanam di kode
 
 Mengubahnya berarti mengubah kode dan deploy; belum ada pengaturan di UI.

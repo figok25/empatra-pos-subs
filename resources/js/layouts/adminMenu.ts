@@ -26,7 +26,10 @@ export const menuGroups: MenuGroup[] = [
     },
     {
         label: 'Transaksi',
-        items: [{ label: 'Kasir', href: '/kasir' }],
+        items: [
+            { label: 'Kasir', href: '/kasir' },
+            { label: 'Stok', href: '/admin/stocks' },
+        ],
     },
     {
         label: 'Sistem',
