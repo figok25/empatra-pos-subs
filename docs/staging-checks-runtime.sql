@@ -91,6 +91,8 @@ insert into tenant_counters (tenant_id, name) values (:t1, 'member');
 insert into products (tenant_id, sku, name, unit_id, buy_price, sell_price) values (:t1, 'SKU-1', 'Produk A', :un1, 1, 2) returning id as p1 \gset
 insert into stocks (tenant_id, warehouse_id, product_id, quantity) values (:t1, :w1, :p1, 5);
 insert into stock_movements (tenant_id, warehouse_id, product_id, kind, quantity_change, quantity_after) values (:t1, :w1, :p1, 'opening', 5, 5);
+insert into stock_adjustments (tenant_id, number, warehouse_id, reason) values (:t1, 'ADJ-2026-000001', :w1, 'opening') returning id as a1 \gset
+insert into stock_adjustment_items (tenant_id, adjustment_id, product_id, quantity_change) values (:t1, :a1, :p1, 5);
 insert into user_outlets (tenant_id, user_id, outlet_id) values (:t1, :u1, :o1);
 
 \echo '== B12 isi tenant B dengan scope tenant B (harapan: tanpa galat)'
@@ -107,6 +109,7 @@ select (select count(*) from outlets) as outlets, (select count(*) from warehous
        (select count(*) from members) as members, (select count(*) from tenant_counters) as counters,
        (select count(*) from user_outlets) as user_outlets,
        (select count(*) from stocks) as stocks, (select count(*) from stock_movements) as stock_movements,
+       (select count(*) from stock_adjustments) as stock_adjustments, (select count(*) from stock_adjustment_items) as stock_adjustment_items,
        (select count(*) from outlets where tenant_id = :t2) as outlet_tenant_b;
 
 \echo '== B14 menulis baris tenant B dengan scope tenant A harus ditolak (harapan: GALAT row-level security)'
@@ -161,6 +164,23 @@ savepoint s17h;
 insert into stock_movements (tenant_id, warehouse_id, product_id, kind, quantity_change, quantity_after) values (:t1, :w1, :p1, 'sale', 0, 5);
 rollback to savepoint s17h;
 
+\echo '== B17e penyesuaian stok: dokumen dan itemnya hanya tambah, nomor unik per tenant (harapan: empat GALAT permission denied, lalu GALAT unik stock_adjustments_tenant_id_number_unique)'
+savepoint s17i;
+update stock_adjustments set note = 'x';
+rollback to savepoint s17i;
+savepoint s17j;
+delete from stock_adjustments;
+rollback to savepoint s17j;
+savepoint s17k;
+update stock_adjustment_items set quantity_change = 1;
+rollback to savepoint s17k;
+savepoint s17l;
+delete from stock_adjustment_items;
+rollback to savepoint s17l;
+savepoint s17m;
+insert into stock_adjustments (tenant_id, number, warehouse_id, reason) values (:t1, 'ADJ-2026-000001', :w1, 'count');
+rollback to savepoint s17m;
+
 \echo '== B18 role tenant tidak boleh membaca users (harapan: GALAT permission denied for table users)'
 savepoint s18;
 select count(*) from users;
@@ -173,7 +193,8 @@ select (select count(*) from outlets) as outlets, (select count(*) from warehous
        (select count(*) from products) as products, (select count(*) from suppliers) as suppliers,
        (select count(*) from members) as members, (select count(*) from tenant_counters) as counters,
        (select count(*) from user_outlets) as user_outlets,
-       (select count(*) from stocks) as stocks, (select count(*) from stock_movements) as stock_movements;
+       (select count(*) from stocks) as stocks, (select count(*) from stock_movements) as stock_movements,
+       (select count(*) from stock_adjustments) as stock_adjustments, (select count(*) from stock_adjustment_items) as stock_adjustment_items;
 savepoint s19;
 insert into outlets (tenant_id, code, name) values (:t1, 'TANPASCOPE', 'Tanpa scope');
 rollback to savepoint s19;
@@ -185,7 +206,8 @@ select (select count(*) from outlets) as outlets, (select count(*) from warehous
        (select count(*) from products) as products, (select count(*) from suppliers) as suppliers,
        (select count(*) from members) as members, (select count(*) from tenant_counters) as counters,
        (select count(*) from user_outlets) as user_outlets,
-       (select count(*) from stocks) as stocks, (select count(*) from stock_movements) as stock_movements;
+       (select count(*) from stocks) as stocks, (select count(*) from stock_movements) as stock_movements,
+       (select count(*) from stock_adjustments) as stock_adjustments, (select count(*) from stock_adjustment_items) as stock_adjustment_items;
 
 \echo '== B21 users tanpa RLS: aplikasi menyaring tenant sendiri (harapan: UPDATE 1, UPDATE 0, lalu tenant A aktif=0 dan tenant B aktif=1)'
 update users set deactivated_at = now() where id = :u1 and tenant_id = :t1 and role = 'cashier';
@@ -193,7 +215,7 @@ update users set deactivated_at = now() where id = :u2 and tenant_id = :t1 and r
 select tenant_id, count(*) filter (where deactivated_at is null) as active_users
 from users where tenant_id in (:t1, :t2) group by tenant_id order by tenant_id;
 
-\echo '== B22 D96: empatra_runtime sendiri tidak boleh mengubah atau menghapus tabel tambah-saja, juga di luar within_tenant (harapan: empat GALAT permission denied for table product_price_changes / stock_movements)'
+\echo '== B22 D96: empatra_runtime sendiri tidak boleh mengubah atau menghapus tabel tambah-saja, juga di luar within_tenant (harapan: enam GALAT permission denied for table product_price_changes / stock_movements / stock_adjustments / stock_adjustment_items)'
 savepoint s22a;
 update product_price_changes set tenant_id = tenant_id;
 rollback to savepoint s22a;
@@ -206,5 +228,11 @@ rollback to savepoint s22c;
 savepoint s22d;
 delete from stock_movements;
 rollback to savepoint s22d;
+savepoint s22e;
+update stock_adjustments set note = 'x';
+rollback to savepoint s22e;
+savepoint s22f;
+delete from stock_adjustment_items;
+rollback to savepoint s22f;
 
 rollback;

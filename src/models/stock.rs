@@ -36,3 +36,26 @@ pub struct StockMovement {
     pub created_by_id: Option<u64>,
     pub created_at: Timestamp,
 }
+
+/// A stock adjustment document. Append-only; the change of each product is in `StockAdjustmentItem`.
+#[model]
+pub struct StockAdjustment {
+    pub id: u64,
+    pub tenant_id: u64,
+    pub number: String,
+    pub warehouse_id: u64,
+    pub reason: String,
+    pub note: Option<String>,
+    pub created_by_id: Option<u64>,
+    pub created_at: Timestamp,
+}
+
+/// One line of a stock adjustment.
+#[model]
+pub struct StockAdjustmentItem {
+    pub id: u64,
+    pub tenant_id: u64,
+    pub adjustment_id: u64,
+    pub product_id: u64,
+    pub quantity_change: Decimal,
+}

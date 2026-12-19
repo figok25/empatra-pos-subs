@@ -5,8 +5,8 @@ use laravel::prelude::*;
 use crate::http::handlers::{
     activity, areas, auth, billing, cashier_activation, cashier_passwords, cashiers, categories, category_activation,
     dashboard, invoice_requests, invoices, member_activation, members, outlet_activation, outlets, payments, plans,
-    platform_settings, product_activation, products, stocks, supplier_activation, suppliers, tenant_contacts, tenants,
-    trial_extensions, trials, unit_activation, units, warehouse_activation, warehouses,
+    platform_settings, product_activation, products, stock_adjustments, stocks, supplier_activation, suppliers,
+    tenant_contacts, tenants, trial_extensions, trials, unit_activation, units, warehouse_activation, warehouses,
 };
 use crate::http::middleware::{Feature, Needs, check_subscription, require_feature, resolve_tenant};
 
@@ -110,6 +110,10 @@ pub fn routes(route: &mut Router) {
                     route.delete("/admin/members/{member}/activation", member_activation::destroy);
                 });
                 route.get("/admin/stocks", stocks::index);
+                route.get("/admin/stock-adjustments", stock_adjustments::index);
+                route.get("/admin/stock-adjustments/create", stock_adjustments::create);
+                route.post("/admin/stock-adjustments", stock_adjustments::store);
+                route.get("/admin/stock-adjustments/{adjustment}", stock_adjustments::show);
                 route.get("/admin/units", units::index);
                 route.get("/admin/units/create", units::create);
                 route.post("/admin/units", units::store);

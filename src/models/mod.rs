@@ -25,7 +25,7 @@ pub use plan::{Plan, PlanFactory};
 pub use platform_payment::{PaymentStatus, PlatformPayment, PlatformPaymentFactory};
 pub use platform_setting::{PlatformSetting, PlatformSettingFactory};
 pub use product::{Product, ProductDetails, ProductFactory, ProductPriceChange};
-pub use stock::{Stock, StockMovement};
+pub use stock::{Stock, StockAdjustment, StockAdjustmentItem, StockMovement};
 pub use subscription::{Subscription, SubscriptionFactory, SubscriptionStatus, TenantAccess};
 pub use supplier::{Supplier, SupplierDetails, SupplierFactory};
 pub(crate) use tenant::set_current_tenant_id;

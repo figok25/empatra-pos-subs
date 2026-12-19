@@ -30,3 +30,20 @@ export function accessText(access: Access): string {
             return 'Ditangguhkan';
     }
 }
+
+export const stockReasonLabel: Record<string, string> = {
+    opening: 'Stok awal',
+    count: 'Hasil hitung stok',
+    damaged: 'Rusak',
+    lost: 'Hilang',
+    expired: 'Kedaluwarsa',
+    other: 'Lainnya',
+};
+
+/** A quantity with the three decimals of the database trimmed: 12.000 reads as 12 and 2.500 as 2,5. */
+export const formatQuantity = (value: string | number) =>
+    Number(value).toLocaleString('id-ID', { maximumFractionDigits: 3 });
+
+/** The date and time of a stored instant, on the Jakarta clock. */
+export const formatDateTime = (value: string) =>
+    new Date(value).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', dateStyle: 'medium', timeStyle: 'short' });

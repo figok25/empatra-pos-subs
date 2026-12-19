@@ -6,7 +6,8 @@
 #   C1 dua sesi menjual stok terakhir: yang kedua menunggu, lalu melihat nol (dan CHECK menolak bila tetap dikurangi);
 #   C2 dua dokumen dengan item terbalik urutannya, dikunci berurut menurut id: selesai tanpa deadlock;
 #   C3 kontrol: kunci dengan urutan terbalik memang deadlock (bukti bahwa C2 tidak lolos secara kebetulan);
-#   C4 pengiriman stok memegang kunci bersama pada gudang: penonaktifan (kunci eksklusif) menunggu, lalu melihat stoknya.
+#   C4 pengiriman stok memegang kunci bersama pada gudang: penonaktifan (kunci eksklusif) menunggu, lalu melihat stoknya;
+#   C5 nomor dokumen: sesi kedua menunggu penghitung, dan bila sesi pertama batal, nomornya dipakai sesi kedua (tanpa lubang).
 #
 # Jalankan sebagai empatra_runtime pada database staging (atau sandbox) yang sudah dimigrasi:
 #   PGPASSWORD=... bash docs/concurrency-checks.sh "postgres://empatra_runtime@host/empatra"
@@ -21,7 +22,7 @@ scope() { echo "set local role empatra_app; select set_config('app.tenant_id', '
 
 cleanup() {
   q -c "begin; $(scope)
-        delete from stocks; delete from products; delete from units; delete from warehouses; reset role;
+        delete from tenant_counters; delete from stocks; delete from products; delete from units; delete from warehouses; reset role;
         delete from tenants where id = $T; commit;" >/dev/null 2>&1
 }
 trap cleanup EXIT
@@ -97,3 +98,13 @@ HOLDS=$(q -c "begin; $(scope)
 WAITED=$(( $(now_ms) - START ))
 wait
 echo "sesi B menunggu ${WAITED} ms dan melihat ${HOLDS} saldo > 0 (harapan: >= 1500 dan 1 atau lebih)"
+
+echo "== C5 nomor dokumen: penghitung terkunci sampai commit, nomor sesi yang batal dipakai sesi berikutnya (harapan: sesi A mendapat 1 lalu batal; sesi B menunggu >= 1500 ms dan mendapat 1)"
+COUNTER="insert into tenant_counters (tenant_id, name, last_value) values ($T, 'adjustment-2099', 1) on conflict (tenant_id, name) do update set last_value = tenant_counters.last_value + 1, updated_at = now() returning last_value"
+( q -c "begin; $(scope) $COUNTER; select pg_sleep(2); rollback;" | grep -E '^[0-9]+$' | sed -n 2p | sed 's/^/sesi A mendapat /' ) &
+sleep 0.5
+START=$(now_ms)
+GOT=$(q -c "begin; $(scope) $COUNTER; commit;" | grep -E '^[0-9]+$' | tail -1)
+WAITED=$(( $(now_ms) - START ))
+wait
+echo "sesi B menunggu ${WAITED} ms dan mendapat ${GOT} (harapan: >= 1500 dan 1)"

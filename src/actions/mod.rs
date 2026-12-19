@@ -12,6 +12,7 @@ mod products;
 mod request_invoice;
 mod review_payment;
 mod start_trial;
+mod stock_adjustments;
 mod stock_ledger;
 mod submit_payment;
 mod suppliers;
@@ -35,6 +36,7 @@ pub use products::{ProductError, create_product, set_product_active, update_prod
 pub use request_invoice::{RequestInvoiceError, Requested, request_invoice};
 pub use review_payment::{ReviewPaymentError, approve_payment, reject_payment};
 pub use start_trial::{StartTrialError, start_trial};
+pub use stock_adjustments::{AdjustmentError, AdjustmentInput, REASONS, create_stock_adjustment};
 pub use stock_ledger::{StockChange, StockError, StockKind, post_stock_changes};
 pub use submit_payment::{SubmitPaymentError, submit_payment};
 pub use suppliers::{SupplierError, create_supplier, set_supplier_active, update_supplier};

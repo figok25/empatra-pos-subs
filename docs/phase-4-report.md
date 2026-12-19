@@ -9,7 +9,7 @@ blueprint v1. Phase 3 sudah di `main` (commit `735617f` dan `ee48508`); Phase 4 
 |---|---|---|---|
 | 4.0 | Menu admin dikelompokkan (Dashboard, Master, Transaksi, Sistem; lipat di layar sempit); tombol "Lihat paket" pada halaman 403 fitur paket (admin tenant), "Hubungi admin usaha Anda" untuk kasir; peran pengguna dibagikan sebagai prop Inertia `role` | 287 lulus (tanpa test baru; satu test diperluas) | Menunggu uji pemilik |
 | 4.1 | Ledger stok: `stocks`, `stock_movements` (tambah-saja), `post_stock_changes` (kunci berurut), halaman Stok (baca saja), gudang berstok tidak bisa dinonaktifkan, pencabutan `UPDATE`/`DELETE` runtime (D96) | 9 test baru; skrip staging A3 sampai A17 dan B13 sampai B22 diperluas; `docs/concurrency-checks.sh` | Menunggu uji pemilik |
-| 4.2 | Penyesuaian stok dan nomor dokumen | | Belum |
+| 4.2 | Penyesuaian stok (dokumen `ADJ-<tahun>-<6 digit>`, enam alasan, daftar item bertanda, langsung final, tambah-saja) dan nomor dokumen lewat `tenant_counters` per jenis dan tahun WIB; halaman daftar, form dengan pencarian produk, dan rincian | 9 test baru; skrip staging A3 sampai A17 dan B13 sampai B22 diperluas; `docs/concurrency-checks.sh` C5 | Menunggu uji pemilik |
 | 4.3 | Pengeluaran | | Belum |
 | 4.4 | Pembelian | | Belum |
 | 4.5 | Penjualan (inti) | | Belum |
@@ -64,6 +64,14 @@ keputusan 1 sampai 14 proposal, D99 sampai D102 untuk tambahan.
 - **Urutan kunci tetap:** gudang (bersama, menurut id), lalu baris `stocks` (menurut gudang dan produk), lalu nomor dokumen. Penonaktifan gudang mengambil kunci eksklusif pada baris gudang sebelum membaca saldo.
 - **D96 terbukti dengan role sungguhan:** migrasi dijalankan sebagai `empatra_owner` dengan default privileges produksi; `empatra_runtime` hanya punya `INSERT, SELECT` pada `product_price_changes` dan `stock_movements`. Di database lokal tanpa role itu, `REVOKE` dilewati.
 - **`stocks` dibuat saat mutasi pertama** (upsert `ON CONFLICT DO NOTHING`, lalu `FOR UPDATE`); tanpa baris berarti nol. Halaman Stok hanya menampilkan pasangan yang pernah bergerak.
+
+## 3a. Temuan patch 4.2
+
+- **Id dokumen dipesan dari sequence sebelum stok diposting.** Mutasi harus menunjuk dokumennya (`document_id`), sedangkan nomor dokumen harus diambil paling akhir (D88, urutan kunci tetap). Jalan keluarnya: `nextval` sequence tabel dokumen di awal, stok diposting dengan id itu, nomor diambil setelahnya, lalu dokumen disimpan dengan id yang dipesan. Id yang terbuang saat transaksi batal tidak masalah; nomor tidak pernah berlubang (terbukti di test dan di `concurrency-checks.sh` C5). Pola yang sama dipakai penjualan dan pembelian di patch berikutnya.
+- **Tahun nomor menurut WIB:** `laravel::now().in_tz("Asia/Jakarta")`; test memajukan jam ke 31 Desember 16:59 UTC (masih 2026) dan 17:00 UTC (sudah 2027, penghitung mulai lagi dari 1).
+- **Pencarian produk di form** memakai muat ulang parsial Inertia (`only: ['matches']`), bukan endpoint JSON: tidak ada rute baru dan hak akses tetap dijaga oleh halaman yang sama.
+- **Item bertanda:** form menerima selisih (positif menambah, negatif mengurangi), bukan "jumlah hasil hitung". Bila pemilik lebih suka mengisi hasil hitung dan membiarkan sistem menghitung selisih, itu perubahan di form saja.
+- **Tidak ada void atau ubah** untuk penyesuaian: koreksi lewat penyesuaian baru (keputusan D87).
 
 ## 4. Belum terbukti
 

@@ -29,6 +29,7 @@ export const menuGroups: MenuGroup[] = [
         items: [
             { label: 'Kasir', href: '/kasir' },
             { label: 'Stok', href: '/admin/stocks' },
+            { label: 'Penyesuaian stok', href: '/admin/stock-adjustments' },
         ],
     },
     {
