@@ -1,15 +1,15 @@
 # Laporan Phase 4: Inventory & Transactions
 
 Dokumen hidup, diperbarui di tiap patch. Bila ada konflik, bagian "Keputusan" di sini mengalahkan `docs/phase-4-proposal.md` dan
-blueprint v1. Phase 3 sudah di `main` (commit `735617f` dan `ee48508`); Phase 4 dibuka 19 Desember 2026.
+blueprint v1. Phase 3 sudah di `main` (commit `735617f` dan `ee48508`); Phase 4 dibuka 19 Desember 2026. Keadaan terakhir: patch 4.0 sampai 4.2 selesai dan ada di `main` (`055269b`), 304 test lulus di sandbox dan di Windows pemilik, 33 migrasi.
 
 ## 1. Patch
 
 | Patch | Isi | Test | Status |
 |---|---|---|---|
-| 4.0 | Menu admin dikelompokkan (Dashboard, Master, Transaksi, Sistem; lipat di layar sempit); tombol "Lihat paket" pada halaman 403 fitur paket (admin tenant), "Hubungi admin usaha Anda" untuk kasir; peran pengguna dibagikan sebagai prop Inertia `role` | 287 lulus (tanpa test baru; satu test diperluas) | Menunggu uji pemilik |
-| 4.1 | Ledger stok: `stocks`, `stock_movements` (tambah-saja), `post_stock_changes` (kunci berurut), halaman Stok (baca saja), gudang berstok tidak bisa dinonaktifkan, pencabutan `UPDATE`/`DELETE` runtime (D96) | 9 test baru; skrip staging A3 sampai A17 dan B13 sampai B22 diperluas; `docs/concurrency-checks.sh` | Menunggu uji pemilik |
-| 4.2 | Penyesuaian stok (dokumen `ADJ-<tahun>-<6 digit>`, enam alasan, daftar item bertanda, langsung final, tambah-saja) dan nomor dokumen lewat `tenant_counters` per jenis dan tahun WIB; halaman daftar, form dengan pencarian produk, dan rincian | 9 test baru; skrip staging A3 sampai A17 dan B13 sampai B22 diperluas; `docs/concurrency-checks.sh` C5 | Menunggu uji pemilik |
+| 4.0 | Menu admin dikelompokkan (Dashboard, Master, Transaksi, Sistem; lipat di layar sempit); tombol "Lihat paket" pada halaman 403 fitur paket (admin tenant), "Hubungi admin usaha Anda" untuk kasir; peran pengguna dibagikan sebagai prop Inertia `role` | 287 lulus (tanpa test baru; satu test diperluas) | Selesai: diuji pemilik, di `main` |
+| 4.1 | Ledger stok: `stocks`, `stock_movements` (tambah-saja), `post_stock_changes` (kunci berurut), halaman Stok (baca saja), gudang berstok tidak bisa dinonaktifkan, pencabutan `UPDATE`/`DELETE` runtime (D96) | 9 test baru; skrip staging A3 sampai A17 dan B13 sampai B22 diperluas; `docs/concurrency-checks.sh` | Selesai: diuji pemilik, di `main` |
+| 4.2 | Penyesuaian stok (dokumen `ADJ-<tahun>-<6 digit>`, enam alasan, daftar item bertanda, langsung final, tambah-saja) dan nomor dokumen lewat `tenant_counters` per jenis dan tahun WIB; halaman daftar, form dengan pencarian produk, dan rincian | 9 test baru; skrip staging A3 sampai A17 dan B13 sampai B22 diperluas; `docs/concurrency-checks.sh` C5 | Selesai: diuji pemilik, di `main` |
 | 4.3 | Pengeluaran | | Belum |
 | 4.4 | Pembelian | | Belum |
 | 4.5 | Penjualan (inti) | | Belum |
@@ -76,3 +76,56 @@ keputusan 1 sampai 14 proposal, D99 sampai D102 untuk tambahan.
 ## 4. Belum terbukti
 
 Lihat `docs/final-test-checklist.md` butir 24 sampai 27 (ditambahkan di patch 4.0).
+
+## 5. Serah-terima ke sesi berikutnya (19 Desember 2026)
+
+### Keadaan
+- `main` di `055269b` ("Stock adjustments and document numbers"). Patch 4.0, 4.1, dan 4.2 sudah diuji pemilik di browser dan Windows.
+- 15 tabel tenant ber-RLS (13 sebelumnya ditambah `stocks`, `stock_movements`, `stock_adjustments`, `stock_adjustment_items`) dan `audit_logs`;
+  tambah-saja: `product_price_changes`, `stock_movements`, `stock_adjustments`, `stock_adjustment_items` (D96).
+- Bahan yang bisa dipakai ulang: `post_stock_changes` (`src/actions/stock_ledger.rs`), `next_document_number` dan enum `Document`
+  (`src/actions/numbered_code.rs`; tambah varian per jenis dokumen: `Purchase` = `PUR`, `Sale` = `SAL`, `Expense` = `EXP`),
+  pola "pesan id dari sequence, posting stok, ambil nomor, simpan dokumen" (`src/actions/stock_adjustments.rs`), pencarian produk
+  lewat muat ulang parsial Inertia (`resources/js/pages/admin/stock-adjustments/Create.tsx`), `formatQuantity`, `formatDateTime`,
+  `stockReasonLabel` di `resources/js/lib/labels.ts`.
+
+### Rencana rinci patch 4.3 sampai 4.8 (keputusan sudah ada di bagian 2)
+- **4.3 Pengeluaran** (D93): `expense_categories` (per tenant, kode unik tanpa membedakan huruf, aktif atau nonaktif) dan `expenses`
+  (nomor `EXP-`, outlet, kategori, jumlah `numeric(14,2)`, tanggal menurut WIB, metode bayar, catatan, status `final` atau `voided`;
+  tabel biasa ber-RLS, bukan tambah-saja, karena status berubah saat void, tetapi jumlah dan kategori tidak boleh diubah setelah final).
+  Final langsung; koreksi lewat void (patch 4.7). Admin tenant saja. Kategori: daftar, tambah, ubah, nonaktifkan, mengikuti pola kategori produk.
+- **4.4 Pembelian** (D89, D92, D102): `purchases` (draft, received, voided; nomor `PUR-` diberikan saat diterima, bukan saat draf; supplier,
+  gudang, tanggal jatuh tempo opsional), `purchase_items` (harga beli dan jumlah), `purchase_payments`. Menerima barang memanggil
+  `post_stock_changes` jenis `Purchase`; status bayar dihitung dari pembayaran. Harga beli terakhir produk tidak berubah otomatis
+  (putuskan dengan pemilik bila diinginkan). Retur ditunda.
+- **4.5 Penjualan, inti tanpa layar** (D90, D91, D99, D101): `sales`, `sale_items` (snapshot nama, SKU, harga, satuan), `sale_payments`
+  (satu baris per transaksi untuk sekarang), kunci idempotensi unik `(tenant_id, kunci)`, nomor `SAL-`. Gudang sumber = gudang default
+  outlet. Urutan kunci: gudang, stok (menurut id), nomor dokumen. Total = subtotal (tanpa diskon, pajak, biaya tambahan). Admin dan
+  kasir menjual; kasir hanya di outlet yang ditugaskan. Dua `curl` paralel untuk stok terakhir membuktikan butir 28 daftar uji akhir.
+- **4.6 Layar kasir dan struk** (D94, D97, D100): pencarian nama, SKU, barcode; keranjang; member; metode bayar; kembalian; kolom
+  `receipt_footer` pada outlet; struk HTML 58 dan 80 mm, cetak dari browser. Ukur pencarian dengan 50.000 produk (butir 15).
+- **4.7 Riwayat dan void** (D92, D101): daftar dan rincian penjualan, pembelian, pengeluaran; void hanya admin tenant dengan alasan wajib;
+  void penjualan dan pembelian memanggil `post_stock_changes` jenis `Void` dan menolak bila saldo akan negatif; pembayaran dibatalkan.
+  Kasir melihat transaksinya sendiri.
+- **4.8 Penutup:** laporan Phase 4 final, runbook staging, hasil staging, usulan Phase 5 (laporan dan ekspor, pajak dan diskon, akuntansi,
+  job tenant, rekening supplier), perbarui `AGENTS.md`.
+
+### Hal yang perlu diputuskan pemilik (tanyakan di sesi yang bersangkutan, jangan menebak)
+- 4.3: daftar metode bayar (tunai, transfer, lainnya?) dan apakah pengeluaran bisa dipakai tanpa outlet (biaya pusat).
+- 4.4: apakah menerima pembelian memperbarui harga beli produk; apakah draf pembelian bisa diubah dan dihapus (rekomendasi: ya, hanya selama draf).
+- 4.5 dan 4.6: metode bayar penjualan; lebar struk bawaan; apakah kasir boleh menjual dengan harga selain harga jual produk (rekomendasi: tidak).
+- Pajak (butir 24): per produk atau per tenant, harga termasuk pajak atau belum; dibahas sebelum Phase 5, bukan di Phase 4.
+
+### Jebakan baru dari patch 4.0 sampai 4.2 (tambahan di atas daftar di prompt sesi)
+- **Test Rust tidak bisa memakai dua koneksi:** tiap test berjalan dalam transaksi yang tidak pernah di-commit. Bukti kunci ada di
+  `docs/concurrency-checks.sh` (dua sesi `psql`); tambahkan pemeriksaan baru ke sana, dan buktikan jalur Rust dengan permintaan paralel
+  nyata di staging (butir 28).
+- **`db::query!` tidak mendukung `{x:raw}`**; tulis tiap pernyataan SQL secara literal. Satu pernyataan yang ditolak membuat transaksi
+  `within_tenant` gagal: di test, taruh tiap pernyataan yang diharapkan gagal di `within_tenant_of` sendiri-sendiri.
+- **`create!` menerima `id` eksplisit** (dipakai untuk id yang dipesan dari sequence); `Stock::query()...first()` mengembalikan `Option`.
+- **`secure_append_only` kini ikut mencabut `UPDATE` dan `DELETE` dari `empatra_runtime`** bila role itu ada; tabel tambah-saja baru
+  tidak perlu langkah tambahan. Tabel dengan kolom status yang berubah (pengeluaran, penjualan, pembelian) memakai `secure` biasa.
+- **Menu admin** didefinisikan di `resources/js/layouts/adminMenu.ts`; halaman galat membaca prop bersama `role`.
+- **Perintah Windows:** migrasi dengan `cargo run -- migrate`, bukan `php artisan migrate`.
+- **Sandbox:** PostgreSQL berhenti di antara perintah dan disk cepat penuh; ikuti catatan di prompt sesi. Skrip staging dijalankan dengan
+  migrasi langsung sebagai `empatra_owner` ke `empatra_staging` (lebih setia daripada `pg_dump`), `PGPASSWORD=o`/`r` untuk owner dan runtime.
