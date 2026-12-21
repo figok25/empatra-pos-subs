@@ -13,8 +13,12 @@ use laravel::validation::ValidatesRequest;
 use serde_json::json;
 
 use super::tenant_context::tenant_context;
-use crate::actions::{self, PurchaseError, PurchaseInput, PurchaseLine};
-use crate::models::{AreaPolicy, Product, Purchase, PurchaseItem, Supplier, Unit, User, Warehouse, within_tenant};
+use crate::actions::{
+    self, PurchaseError, PurchaseInput, PurchaseLine, outstanding_total, paid_by_purchase, payment_status,
+};
+use crate::models::{
+    AreaPolicy, Product, Purchase, PurchaseItem, PurchasePayment, Supplier, Unit, User, Warehouse, within_tenant,
+};
 
 const PER_PAGE: u64 = 25;
 const MATCHES: u64 = 15;
@@ -83,7 +87,8 @@ pub async fn index(user: Authenticated<User>) -> laravel::Result<Page> {
 
     let (tenant, access) = tenant_context().await?;
 
-    let (purchases, suppliers, warehouses) = within_tenant(async || {
+    let today = laravel::now().in_tz("Asia/Jakarta")?.date();
+    let (purchases, suppliers, warehouses, payments, outstanding) = within_tenant(async || {
         let purchases = Purchase::query()
             .order_by(Purchase::purchased_on.desc())
             .order_by(Purchase::id.desc())
@@ -91,8 +96,20 @@ pub async fn index(user: Authenticated<User>) -> laravel::Result<Page> {
             .await?;
         let suppliers = Supplier::query().get().await?;
         let warehouses = Warehouse::query().get().await?;
+        let ids: Vec<u64> = purchases.items().iter().map(|purchase| purchase.id).collect();
+        let paid = paid_by_purchase(&ids).await?;
+        let payments: HashMap<u64, serde_json::Value> = purchases
+            .items()
+            .iter()
+            .filter_map(|purchase| {
+                let amount = paid.get(&purchase.id).cloned().unwrap_or_else(|| Decimal::from(0));
 
-        Ok((purchases, suppliers, warehouses))
+                payment_summary(purchase, &amount, today).map(|summary| (purchase.id, summary))
+            })
+            .collect();
+        let outstanding = outstanding_total().await?;
+
+        Ok((purchases, suppliers, warehouses, payments, outstanding))
     })
     .await?;
 
@@ -105,6 +122,8 @@ pub async fn index(user: Authenticated<User>) -> laravel::Result<Page> {
             "purchases" => purchases,
             "suppliers" => suppliers.iter().map(|supplier| (supplier.id, supplier.name.clone())).collect::<HashMap<_, _>>(),
             "warehouses" => warehouses.iter().map(|warehouse| (warehouse.id, warehouse.name.clone())).collect::<HashMap<_, _>>(),
+            "payments" => payments,
+            "outstanding" => outstanding.to_string(),
         },
     ))
 }
@@ -213,13 +232,24 @@ pub async fn show(user: Authenticated<User>, Params(id): Params<u64>) -> laravel
 
     let (tenant, access) = tenant_context().await?;
 
-    let (purchase, lines, supplier, warehouse) = within_tenant(async || {
+    let today = laravel::now().in_tz("Asia/Jakarta")?.date();
+    let (purchase, lines, supplier, warehouse, payments, summary) = within_tenant(async || {
         let purchase = Purchase::find(id).await?.or_abort(404)?;
         let lines = lines_of(&purchase).await?;
         let supplier = Supplier::find(purchase.supplier_id).await?;
         let warehouse = Warehouse::find(purchase.warehouse_id).await?;
+        let payments = PurchasePayment::query()
+            .filter(PurchasePayment::purchase_id.eq(purchase.id))
+            .order_by(PurchasePayment::id.asc())
+            .get()
+            .await?;
+        let paid = paid_by_purchase(&[purchase.id])
+            .await?
+            .remove(&purchase.id)
+            .unwrap_or_else(|| Decimal::from(0));
+        let summary = payment_summary(&purchase, &paid, today);
 
-        Ok((purchase, lines, supplier, warehouse))
+        Ok((purchase, lines, supplier, warehouse, payments, summary))
     })
     .await?;
 
@@ -245,8 +275,27 @@ pub async fn show(user: Authenticated<User>, Params(id): Params<u64>) -> laravel
             "warehouse" => warehouse.map(|warehouse| warehouse.name),
             "creator" => creator,
             "receiver" => receiver,
+            "payments" => payments,
+            "payment" => summary,
         },
     ))
+}
+
+/// What has been paid toward a received purchase, what is left, whether it is paid, and whether it is overdue.
+/// Only a received purchase has one: a draft owes nothing yet and a voided purchase's payments are cancelled.
+fn payment_summary(purchase: &Purchase, paid: &Decimal, today: Date) -> Option<serde_json::Value> {
+    if purchase.status != "received" {
+        return None;
+    }
+    let remaining = &purchase.total - paid;
+    let overdue = remaining > Decimal::from(0) && purchase.due_on.is_some_and(|due| due < today);
+
+    Some(json!({
+        "paid": paid.to_string(),
+        "remaining": remaining.to_string(),
+        "status": payment_status(&purchase.total, paid),
+        "overdue": overdue,
+    }))
 }
 
 /// The lines of a purchase with what the page shows about each product. Run inside `within_tenant`.

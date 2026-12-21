@@ -173,7 +173,7 @@ fn active_tenant() -> laravel::Result<u64> {
 /// Locks a purchase row until the transaction ends, so two requests on one purchase (receive twice, edit while
 /// receiving, delete while receiving) take turns and the second sees the status the first left. Take this lock
 /// before any stock lock; the order is purchase, warehouse and stock, then document number.
-async fn lock_purchase(id: u64) -> laravel::Result<Purchase> {
+pub(super) async fn lock_purchase(id: u64) -> laravel::Result<Purchase> {
     db::table("purchases")
         .filter(col("id").eq(id as i64))
         .lock_for_update()

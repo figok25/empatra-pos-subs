@@ -6,8 +6,8 @@ use crate::http::handlers::{
     activity, areas, auth, billing, cashier_activation, cashier_passwords, cashiers, categories, category_activation,
     dashboard, expense_categories, expense_category_activation, expenses, invoice_requests, invoices,
     member_activation, members, outlet_activation, outlets, payments, plans, platform_settings, product_activation,
-    products, purchases, stock_adjustments, stocks, supplier_activation, suppliers, tenant_contacts, tenants,
-    trial_extensions, trials, unit_activation, units, warehouse_activation, warehouses,
+    products, purchase_payments, purchases, stock_adjustments, stocks, supplier_activation, suppliers, tenant_contacts,
+    tenants, trial_extensions, trials, unit_activation, units, warehouse_activation, warehouses,
 };
 use crate::http::middleware::{Feature, Needs, check_subscription, require_feature, resolve_tenant};
 
@@ -118,6 +118,11 @@ pub fn routes(route: &mut Router) {
                 route.put("/admin/purchases/{purchase}", purchases::update);
                 route.delete("/admin/purchases/{purchase}", purchases::destroy);
                 route.post("/admin/purchases/{purchase}/receive", purchases::receive);
+                route.post("/admin/purchases/{purchase}/payments", purchase_payments::store);
+                route.post(
+                    "/admin/purchases/{purchase}/payments/{payment}/cancel",
+                    purchase_payments::cancel,
+                );
                 route.get("/admin/expense-categories", expense_categories::index);
                 route.get("/admin/expense-categories/create", expense_categories::create);
                 route.post("/admin/expense-categories", expense_categories::store);

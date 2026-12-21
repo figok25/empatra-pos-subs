@@ -1,11 +1,12 @@
 import { Link, router } from '@inertiajs/react';
 import FlashError from '../../../components/FlashError';
+import PurchasePaymentForm from '../../../components/PurchasePaymentForm';
 import StatusNotice from '../../../components/StatusNotice';
 import AdminLayout from '../../../layouts/AdminLayout';
-import { formatDay, purchaseStatusLabel } from '../../../lib/labels';
+import { formatDay, paymentMethodLabel, purchasePaymentStatusLabel, purchaseStatusLabel } from '../../../lib/labels';
 import { formatRupiah } from '../../../lib/money';
 import type { Access } from '../../../types/access';
-import type { Purchase, PurchaseLineView } from '../../../types/purchase';
+import type { PaymentSummary, Purchase, PurchaseLineView, PurchasePaymentView } from '../../../types/purchase';
 
 interface Props {
     name: string;
@@ -17,16 +18,39 @@ interface Props {
     warehouse: string | null;
     creator: string | null;
     receiver: string | null;
+    payments: PurchasePaymentView[];
+    /** Only a received purchase has one. */
+    payment: PaymentSummary | null;
 }
 
 const PATH = '/admin/purchases';
 
-export default function Show({ name, tenant, access, purchase, lines, supplier, warehouse, creator, receiver }: Props) {
+export default function Show({
+    name,
+    tenant,
+    access,
+    purchase,
+    lines,
+    supplier,
+    warehouse,
+    creator,
+    receiver,
+    payments,
+    payment,
+}: Props) {
     const draft = purchase.status === 'draft';
 
     function receive() {
         if (window.confirm('Terima barang dan tambahkan ke stok? Pembelian tidak bisa diubah setelah itu.')) {
             router.post(`${PATH}/${purchase.id}/receive`);
+        }
+    }
+
+    function cancelPayment(id: number) {
+        const reason = window.prompt('Alasan membatalkan pembayaran ini:');
+
+        if (reason && reason.trim() !== '') {
+            router.post(`${PATH}/${purchase.id}/payments/${id}/cancel`, { reason }, { preserveScroll: true });
         }
     }
 
@@ -136,6 +160,86 @@ export default function Show({ name, tenant, access, purchase, lines, supplier, 
                         Hapus draf
                     </button>
                 </div>
+            )}
+
+            {payment && (
+                <section className="mt-6">
+                    <h2 className="text-base font-semibold">Pembayaran</h2>
+                    <dl className="mt-2 grid max-w-xl gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
+                        <div>
+                            <dt className="inline text-zinc-500">Status: </dt>
+                            <dd className="inline font-medium">{purchasePaymentStatusLabel[payment.status]}</dd>
+                        </div>
+                        <div>
+                            <dt className="inline text-zinc-500">Dibayar: </dt>
+                            <dd className="inline">{formatRupiah(payment.paid)}</dd>
+                        </div>
+                        <div>
+                            <dt className="inline text-zinc-500">Sisa tagihan: </dt>
+                            <dd className="inline font-medium">{formatRupiah(payment.remaining)}</dd>
+                        </div>
+                        {payment.overdue && (
+                            <div>
+                                <dd className="inline rounded bg-red-50 px-2 py-0.5 text-red-800">Lewat jatuh tempo</dd>
+                            </div>
+                        )}
+                    </dl>
+
+                    {payments.length > 0 && (
+                        <div className="mt-3 overflow-x-auto rounded-lg border border-zinc-200 bg-white">
+                            <table className="w-full text-left text-sm">
+                                <thead className="border-b border-zinc-200 text-zinc-500">
+                                    <tr>
+                                        <th className="px-3 py-2 font-medium">Tanggal</th>
+                                        <th className="px-3 py-2 font-medium">Cara bayar</th>
+                                        <th className="px-3 py-2 font-medium">Catatan</th>
+                                        <th className="px-3 py-2 text-right font-medium">Jumlah</th>
+                                        <th className="px-3 py-2 font-medium">Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {payments.map((item) => (
+                                        <tr key={item.id} className="border-b border-zinc-100 last:border-0">
+                                            <td className="px-3 py-2 whitespace-nowrap">{formatDay(item.paid_on)}</td>
+                                            <td className="px-3 py-2">
+                                                {paymentMethodLabel[item.payment_method] ?? item.payment_method}
+                                            </td>
+                                            <td className="px-3 py-2">{item.note ?? '-'}</td>
+                                            <td className="px-3 py-2 text-right whitespace-nowrap">
+                                                {formatRupiah(item.amount)}
+                                            </td>
+                                            <td className="px-3 py-2">
+                                                {item.status === 'active' ? (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => cancelPayment(item.id)}
+                                                        className="text-red-700 underline"
+                                                    >
+                                                        Batalkan
+                                                    </button>
+                                                ) : (
+                                                    <span className="text-zinc-500">
+                                                        Dibatalkan: {item.cancel_reason}
+                                                    </span>
+                                                )}
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+
+                    {Number(payment.remaining) > 0 ? (
+                        <PurchasePaymentForm
+                            purchaseId={purchase.id}
+                            remaining={payment.remaining}
+                            purchasedOn={purchase.purchased_on}
+                        />
+                    ) : (
+                        <p className="mt-3 text-sm text-zinc-600">Tagihan sudah lunas.</p>
+                    )}
+                </section>
             )}
 
             <p className="mt-4 text-sm">

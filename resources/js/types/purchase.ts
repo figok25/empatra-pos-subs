@@ -33,3 +33,22 @@ export interface PurchaseProductMatch {
     unit: string | null;
     buy_price: string;
 }
+
+/** What has been paid toward a received purchase, what is left, and whether it is overdue. */
+export interface PaymentSummary {
+    paid: string;
+    remaining: string;
+    status: 'unpaid' | 'partially_paid' | 'paid';
+    overdue: boolean;
+}
+
+export interface PurchasePaymentView {
+    id: number;
+    amount: string;
+    /** A calendar date, such as "2026-12-21". */
+    paid_on: string;
+    payment_method: string;
+    note: string | null;
+    status: string;
+    cancel_reason: string | null;
+}

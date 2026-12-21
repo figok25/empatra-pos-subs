@@ -12,6 +12,7 @@ blueprint v1. Phase 3 sudah di `main` (commit `735617f` dan `ee48508`); Phase 4 
 | 4.2 | Penyesuaian stok (dokumen `ADJ-<tahun>-<6 digit>`, enam alasan, daftar item bertanda, langsung final, tambah-saja) dan nomor dokumen lewat `tenant_counters` per jenis dan tahun WIB; halaman daftar, form dengan pencarian produk, dan rincian | 9 test baru; skrip staging A3 sampai A17 dan B13 sampai B22 diperluas; `docs/concurrency-checks.sh` C5 | Selesai: diuji pemilik, di `main` |
 | 4.3 | Pengeluaran: `expense_categories` dan `expenses` (dokumen `EXP-<tahun>-<6 digit>`, final langsung), kategori pengeluaran (daftar, tambah, ubah, nonaktifkan), daftar, form, dan rincian pengeluaran, menu Transaksi | 7 test baru (311 lulus di sandbox, 35 migrasi); skrip staging A3 sampai A6 dan A17 diperbarui | Menunggu uji pemilik |
 | 4.4 | Pembelian (tanpa pembayaran): `purchases` dan `purchase_items`, draf yang boleh diubah dan dihapus, penerimaan barang yang menambah stok (`PUR-<tahun>-<6 digit>`), daftar, form, rincian, menu Transaksi | 9 test baru; skrip staging A3 sampai A6 dan A17 diperbarui | Menunggu uji pemilik |
+| 4.4b | Pembayaran pembelian: `purchase_payments` (dicatat untuk pembelian diterima, tanpa kelebihan bayar, dibatalkan satu per satu dengan alasan), status bayar dan sisa tagihan dihitung, kolom bayar dan total hutang di daftar pembelian | 6 test baru; skrip staging A3 sampai A6 dan A17 diperbarui | Menunggu uji pemilik |
 | 4.4 | Pembelian | | Belum |
 | 4.5 | Penjualan (inti) | | Belum |
 | 4.6 | Layar kasir dan struk | | Belum |
@@ -78,6 +79,11 @@ keputusan 1 sampai 14 proposal, D99 sampai D102 untuk tambahan.
 - **D113** (4.4) Penerimaan satu transaksi: kunci baris pembelian, `post_stock_changes` jenis `Purchase` (kunci gudang dan stok berurutan, D86), lalu nomor dokumen paling akhir. Urutan kunci: pembelian, gudang dan stok, nomor. Void (4.7) harus memakai urutan yang sama.
 - **D114** (4.4) Admin tenant saja (`Needs::Operations`); tabel biasa ber-RLS, bukan tambah-saja; keabadian setelah diterima dijaga aplikasi (butir 29).
 
+- **D115** (4.4b) Pembayaran pembelian hanya untuk pembelian berstatus `received`. Jumlah lebih dari nol, dua desimal, dan tidak boleh melebihi sisa tagihan (total dikurangi pembayaran aktif); tanggal bayar tidak di masa depan (WIB) dan tidak sebelum tanggal pembelian; cara bayar dari `PAYMENT_METHODS`; catatan opsional (maks. 255). Pembayaran tidak punya nomor dan tidak bisa diubah.
+- **D116** (4.4b) Status bayar (`unpaid`, `partially_paid`, `paid`) dan sisa tagihan dihitung dari pembayaran aktif, tidak disimpan. Saldo hutang sederhana per pembelian = total dikurangi dibayar; total hutang tenant = jumlah sisa semua pembelian diterima. Hutang per supplier, umur hutang, dan jurnal tetap Phase 5. Pembelian diterima yang jatuh temponya sudah lewat (WIB) dan masih bersisa diberi label "Lewat jatuh tempo" (hanya tampilan).
+- **D117** (4.4b) Pembayaran yang salah dibatalkan satu per satu: admin tenant, alasan wajib (maks. 255), siapa dan kapan dicatat, dan tidak dihitung lagi; baris tetap tersimpan. `cancel_purchase_payment` dipakai ulang oleh void pembelian di 4.7 (D92).
+- **D118** (4.4b) Pencatatan dan pembatalan mengunci baris pembelian lebih dulu (urutan kunci D113), lalu menjumlahkan pembayaran di dalam kunci itu. Audit `purchase.payment_recorded` dan `purchase.payment_cancelled`. Admin tenant saja; kas atau bank asal uang tetap ditunda (D93).
+
 ## 3. Temuan patch 4.1
 
 - **Test dua koneksi tidak mungkin di test Rust.** Tiap test berjalan dalam transaksi yang tidak pernah di-commit (`docs/testing.md` crate), jadi koneksi kedua tidak melihat datanya. Proposal menyebut "test dua koneksi"; yang dibuat gantinya adalah `docs/concurrency-checks.sh`, dua sesi `psql` sungguhan pada tabel yang sama. Hasil di sandbox (PostgreSQL 17, role sungguhan): sesi kedua menunggu 1,5 detik dan melihat stok nol, `CHECK` menolak pengurangan nekat, dua dokumen berurutan terbalik selesai tanpa deadlock, kontrol berurutan terbalik memang deadlock, dan penonaktifan gudang menunggu pengiriman stok yang sedang berjalan. Ini membuktikan **pola kunci di database**, bukan aksi Rust itu sendiri; aksi Rust diuji untuk logika dan atomisitas dalam satu koneksi. Butir 28 daftar uji akhir mencatat sisanya.
@@ -107,9 +113,16 @@ keputusan 1 sampai 14 proposal, D99 sampai D102 untuk tambahan.
 - **Penerimaan yang ditolak tidak memakai nomor:** produk atau gudang yang dinonaktifkan sesudah draf dibuat membuat penerimaan ditolak seluruhnya (tidak ada stok yang masuk sebagian) dan nomor berikutnya tetap `...000001`.
 - **Skrip staging pemilik** (A3 sampai A6, A17) diperbarui lagi dan dicocokkan di database lokal: 19 tabel ber-RLS, 21 kebijakan, 14 tabel hak penuh, 19 kunci gabungan; belum dijalankan di staging pemilik.
 
+## 3d. Temuan patch 4.4b
+
+- **Kunci baris pembelian menjaga batas bayar:** jumlah yang sudah dibayar dihitung di dalam kunci, jadi dua pembayaran serentak tidak bisa bersama-sama melewati sisa tagihan. Dengan satu koneksi test hanya membuktikan logika batasnya (bayar tepat sisa lolos, lebih satu sen ditolak); kondisi balapan ada di butir 37.
+- **Pembayaran dibatalkan tidak dihitung:** satu-satunya penyaring di `paid_by_purchase` adalah status `active`; test gagal bila penyaring itu dihapus, begitu juga bila batas kelebihan bayar dihapus.
+- **Nama label bentrok:** `paymentStatusLabel` sudah dipakai untuk pembayaran platform; label pembelian diberi nama `purchasePaymentStatusLabel`.
+- **Skrip staging pemilik** diperbarui lagi dan dicocokkan di database lokal: 20 tabel ber-RLS, 22 kebijakan, 15 tabel hak penuh, 20 kunci gabungan; belum dijalankan di staging pemilik.
+
 ## 4. Belum terbukti
 
-Lihat `docs/final-test-checklist.md` butir 24 sampai 27 (ditambahkan di patch 4.0) dan butir 29 sampai 32 (patch 4.3) dan butir 33 sampai 36 (patch 4.4).
+Lihat `docs/final-test-checklist.md` butir 24 sampai 27 (ditambahkan di patch 4.0) dan butir 29 sampai 32 (patch 4.3) butir 33 sampai 36 (patch 4.4), dan butir 37 sampai 39 (patch 4.4b).
 
 ## 5. Serah-terima ke sesi berikutnya (19 Desember 2026)
 

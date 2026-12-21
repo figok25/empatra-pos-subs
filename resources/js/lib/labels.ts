@@ -69,3 +69,9 @@ export const purchaseStatusLabel: Record<string, string> = {
     received: 'Diterima',
     voided: 'Dibatalkan',
 };
+
+export const purchasePaymentStatusLabel: Record<string, string> = {
+    unpaid: 'Belum dibayar',
+    partially_paid: 'Dibayar sebagian',
+    paid: 'Lunas',
+};

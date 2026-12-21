@@ -28,7 +28,7 @@ pub use plan::{Plan, PlanFactory};
 pub use platform_payment::{PaymentStatus, PlatformPayment, PlatformPaymentFactory};
 pub use platform_setting::{PlatformSetting, PlatformSettingFactory};
 pub use product::{Product, ProductDetails, ProductFactory, ProductPriceChange};
-pub use purchase::{Purchase, PurchaseItem};
+pub use purchase::{Purchase, PurchaseItem, PurchasePayment};
 pub use stock::{Stock, StockAdjustment, StockAdjustmentItem, StockMovement};
 pub use subscription::{Subscription, SubscriptionFactory, SubscriptionStatus, TenantAccess};
 pub use supplier::{Supplier, SupplierDetails, SupplierFactory};
