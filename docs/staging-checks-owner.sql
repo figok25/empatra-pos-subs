@@ -15,16 +15,16 @@ join pg_roles m on m.oid = am.member
 join pg_roles g on g.oid = am.roleid
 where g.rolname = 'empatra_app';
 
-\echo '== A3 tabel dengan RLS (harapan: 17 baris, semuanya rls=t force=t: audit_logs, categories, expense_categories, expenses, members, outlets, product_price_changes, products, stock_adjustment_items, stock_adjustments, stock_movements, stocks, suppliers, tenant_counters, units, user_outlets, warehouses)'
+\echo '== A3 tabel dengan RLS (harapan: 19 baris, semuanya rls=t force=t: audit_logs, categories, expense_categories, expenses, members, outlets, product_price_changes, products, purchase_items, purchases, stock_adjustment_items, stock_adjustments, stock_movements, stocks, suppliers, tenant_counters, units, user_outlets, warehouses)'
 select relname, relrowsecurity as rls, relforcerowsecurity as force
 from pg_class
 where relkind = 'r' and relnamespace = 'public'::regnamespace and (relrowsecurity or relforcerowsecurity)
 order by relname;
 
-\echo '== A4 kebijakan (harapan: 19 baris: tiga kebijakan audit_logs (audit_logs_insert INSERT, audit_logs_platform_select SELECT, audit_logs_select SELECT) dan tenant_isolation ALL pada enam belas tabel bisnis)'
+\echo '== A4 kebijakan (harapan: 21 baris: tiga kebijakan audit_logs (audit_logs_insert INSERT, audit_logs_platform_select SELECT, audit_logs_select SELECT) dan tenant_isolation ALL pada delapan belas tabel bisnis)'
 select tablename, policyname, cmd from pg_policies order by tablename, policyname;
 
-\echo '== A5 hak empatra_app (harapan: audit_logs, product_price_changes, stock_movements, stock_adjustments dan stock_adjustment_items hanya INSERT,SELECT; dua belas tabel bisnis lain, termasuk stocks, expenses dan expense_categories, DELETE,INSERT,SELECT,UPDATE; tidak ada tabel lain, terutama bukan users atau tabel platform)'
+\echo '== A5 hak empatra_app (harapan: audit_logs, product_price_changes, stock_movements, stock_adjustments dan stock_adjustment_items hanya INSERT,SELECT; empat belas tabel bisnis lain, termasuk stocks, expenses, expense_categories, purchases dan purchase_items, DELETE,INSERT,SELECT,UPDATE; tidak ada tabel lain, terutama bukan users atau tabel platform)'
 select table_name, string_agg(privilege_type, ',' order by privilege_type) as privileges
 from information_schema.role_table_grants
 where grantee = 'empatra_app'
@@ -35,7 +35,7 @@ select table_name, string_agg(privilege_type, ',' order by privilege_type) as pr
 from information_schema.role_table_grants
 where grantee = 'empatra_runtime' and table_name in
   ('audit_logs','users','tenants','plans','subscriptions','invoices','invoice_counters','platform_payments','platform_settings','jobs','failed_jobs','sessions','cache',
-   'outlets','warehouses','categories','units','products','product_price_changes','stocks','stock_movements','stock_adjustments','stock_adjustment_items','tenant_counters','suppliers','members','user_outlets','expense_categories','expenses')
+   'outlets','warehouses','categories','units','products','product_price_changes','stocks','stock_movements','stock_adjustments','stock_adjustment_items','tenant_counters','suppliers','members','user_outlets','expense_categories','expenses','purchases','purchase_items')
 group by table_name order by table_name;
 
 \echo '== A7 indeks pengaman (harapan: tiga baris)'
@@ -83,6 +83,6 @@ order by c.table_name;
 \echo '== A16 indeks (tenant_id, id) sasaran kunci gabungan (harapan: 15 baris: empat belas tabel bisnis dan users_tenant_id_id_unique)'
 select indexname from pg_indexes where schemaname = 'public' and indexname like '%tenant_id_id_unique' order by indexname;
 
-\echo '== A17 kunci asing gabungan dua kolom (harapan: lima belas baris: expenses>expense_categories, expenses>outlets, outlets>warehouses, product_price_changes>products, products>categories, products>units, stock_adjustment_items>products, stock_adjustment_items>stock_adjustments, stock_adjustments>warehouses, stock_movements>products, stock_movements>warehouses, stocks>products, stocks>warehouses, user_outlets>outlets, user_outlets>users)'
+\echo '== A17 kunci asing gabungan dua kolom (harapan: sembilan belas baris: expenses>expense_categories, expenses>outlets, outlets>warehouses, product_price_changes>products, products>categories, products>units, purchase_items>products, purchase_items>purchases, purchases>suppliers, purchases>warehouses, stock_adjustment_items>products, stock_adjustment_items>stock_adjustments, stock_adjustments>warehouses, stock_movements>products, stock_movements>warehouses, stocks>products, stocks>warehouses, user_outlets>outlets, user_outlets>users)'
 select conrelid::regclass as child, confrelid::regclass as parent
 from pg_constraint where contype = 'f' and array_length(conkey, 1) = 2 order by 1, 2;

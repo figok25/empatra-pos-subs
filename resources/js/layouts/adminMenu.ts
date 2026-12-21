@@ -30,6 +30,7 @@ export const menuGroups: MenuGroup[] = [
             { label: 'Kasir', href: '/kasir' },
             { label: 'Stok', href: '/admin/stocks' },
             { label: 'Penyesuaian stok', href: '/admin/stock-adjustments' },
+            { label: 'Pembelian', href: '/admin/purchases' },
             { label: 'Pengeluaran', href: '/admin/expenses' },
             { label: 'Kategori pengeluaran', href: '/admin/expense-categories' },
         ],

@@ -12,6 +12,7 @@ mod outlets;
 mod payment_methods;
 mod plan_limits;
 mod products;
+mod purchases;
 mod request_invoice;
 mod review_payment;
 mod start_trial;
@@ -41,6 +42,10 @@ pub use outlets::{OutletError, create_outlet, set_outlet_active, update_outlet};
 pub use payment_methods::PAYMENT_METHODS;
 pub use plan_limits::{Limited, PlanLimitError, PlanLimits};
 pub use products::{ProductError, create_product, set_product_active, update_product};
+pub use purchases::{
+    PurchaseError, PurchaseInput, PurchaseLine, create_purchase_draft, delete_purchase_draft, receive_purchase,
+    update_purchase_draft,
+};
 pub use request_invoice::{RequestInvoiceError, Requested, request_invoice};
 pub use review_payment::{ReviewPaymentError, approve_payment, reject_payment};
 pub use start_trial::{StartTrialError, start_trial};

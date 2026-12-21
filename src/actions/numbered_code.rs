@@ -62,6 +62,7 @@ pub(crate) async fn next_code(counter: Counter, tenant_id: u64) -> laravel::Resu
 pub(crate) enum Document {
     Adjustment,
     Expense,
+    Purchase,
 }
 
 impl Document {
@@ -69,6 +70,7 @@ impl Document {
         match self {
             Self::Adjustment => "adjustment",
             Self::Expense => "expense",
+            Self::Purchase => "purchase",
         }
     }
 
@@ -76,6 +78,7 @@ impl Document {
         match self {
             Self::Adjustment => "ADJ",
             Self::Expense => "EXP",
+            Self::Purchase => "PUR",
         }
     }
 }

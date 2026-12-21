@@ -63,3 +63,9 @@ export const formatDay = (value: string) => {
 
     return new Date(year, month - 1, day).toLocaleDateString('id-ID', { dateStyle: 'medium' });
 };
+
+export const purchaseStatusLabel: Record<string, string> = {
+    draft: 'Draf',
+    received: 'Diterima',
+    voided: 'Dibatalkan',
+};

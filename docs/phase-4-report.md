@@ -11,6 +11,7 @@ blueprint v1. Phase 3 sudah di `main` (commit `735617f` dan `ee48508`); Phase 4 
 | 4.1 | Ledger stok: `stocks`, `stock_movements` (tambah-saja), `post_stock_changes` (kunci berurut), halaman Stok (baca saja), gudang berstok tidak bisa dinonaktifkan, pencabutan `UPDATE`/`DELETE` runtime (D96) | 9 test baru; skrip staging A3 sampai A17 dan B13 sampai B22 diperluas; `docs/concurrency-checks.sh` | Selesai: diuji pemilik, di `main` |
 | 4.2 | Penyesuaian stok (dokumen `ADJ-<tahun>-<6 digit>`, enam alasan, daftar item bertanda, langsung final, tambah-saja) dan nomor dokumen lewat `tenant_counters` per jenis dan tahun WIB; halaman daftar, form dengan pencarian produk, dan rincian | 9 test baru; skrip staging A3 sampai A17 dan B13 sampai B22 diperluas; `docs/concurrency-checks.sh` C5 | Selesai: diuji pemilik, di `main` |
 | 4.3 | Pengeluaran: `expense_categories` dan `expenses` (dokumen `EXP-<tahun>-<6 digit>`, final langsung), kategori pengeluaran (daftar, tambah, ubah, nonaktifkan), daftar, form, dan rincian pengeluaran, menu Transaksi | 7 test baru (311 lulus di sandbox, 35 migrasi); skrip staging A3 sampai A6 dan A17 diperbarui | Menunggu uji pemilik |
+| 4.4 | Pembelian (tanpa pembayaran): `purchases` dan `purchase_items`, draf yang boleh diubah dan dihapus, penerimaan barang yang menambah stok (`PUR-<tahun>-<6 digit>`), daftar, form, rincian, menu Transaksi | 9 test baru; skrip staging A3 sampai A6 dan A17 diperbarui | Menunggu uji pemilik |
 | 4.4 | Pembelian | | Belum |
 | 4.5 | Penjualan (inti) | | Belum |
 | 4.6 | Layar kasir dan struk | | Belum |
@@ -69,6 +70,14 @@ keputusan 1 sampai 14 proposal, D99 sampai D102 untuk tambahan.
 - **D107** (4.3) Admin tenant saja (`Needs::Operations`), tanpa fitur paket khusus. Kolom void (`voided_at`, alasan, dan sebagainya)
   ditambahkan di 4.7.
 
+- **D108** (4.4) Pembelian dipecah: 4.4 mencakup draf, ubah dan hapus draf, serta penerimaan; 4.4b mencakup pembayaran, status bayar, dan saldo hutang. Void pembelian tetap di 4.7 (D92).
+- **D109** (4.4) Status `draft`, `received`, `voided`. Draf tanpa nomor, boleh diubah dan dihapus fisik (dengan audit); nomor `PUR-` diberikan saat diterima, sehingga draf yang dihapus tidak meninggalkan lubang nomor. Setelah diterima, tidak ada ubah atau hapus.
+- **D110** (4.4) Isi: supplier aktif, gudang penerima aktif, tanggal pembelian (bawaan hari ini WIB, tidak di masa depan), jatuh tempo opsional (tidak sebelum tanggal pembelian), catatan opsional (maks. 500), 1 sampai 100 baris, produk aktif tanpa kembar, jumlah lebih dari nol (3 desimal, maks. 1.000.000), harga beli lebih dari nol (2 desimal, maks. 1.000.000.000). Tanpa outlet.
+- **D111** (4.4) Total = jumlah subtotal baris, tanpa diskon, pajak, atau biaya tambahan (D99). Tiap baris dibulatkan ke 2 desimal setengah naik, disimpan di `line_total`; total yang melebihi kolom (`numeric(14,2)`) ditolak.
+- **D112** (4.4) Penerimaan tidak mengubah `products.buy_price`. Alasan: metode valuasi persediaan belum dipilih (Phase 5); daftar uji akhir no. 33.
+- **D113** (4.4) Penerimaan satu transaksi: kunci baris pembelian, `post_stock_changes` jenis `Purchase` (kunci gudang dan stok berurutan, D86), lalu nomor dokumen paling akhir. Urutan kunci: pembelian, gudang dan stok, nomor. Void (4.7) harus memakai urutan yang sama.
+- **D114** (4.4) Admin tenant saja (`Needs::Operations`); tabel biasa ber-RLS, bukan tambah-saja; keabadian setelah diterima dijaga aplikasi (butir 29).
+
 ## 3. Temuan patch 4.1
 
 - **Test dua koneksi tidak mungkin di test Rust.** Tiap test berjalan dalam transaksi yang tidak pernah di-commit (`docs/testing.md` crate), jadi koneksi kedua tidak melihat datanya. Proposal menyebut "test dua koneksi"; yang dibuat gantinya adalah `docs/concurrency-checks.sh`, dua sesi `psql` sungguhan pada tabel yang sama. Hasil di sandbox (PostgreSQL 17, role sungguhan): sesi kedua menunggu 1,5 detik dan melihat stok nol, `CHECK` menolak pengurangan nekat, dua dokumen berurutan terbalik selesai tanpa deadlock, kontrol berurutan terbalik memang deadlock, dan penonaktifan gudang menunggu pengiriman stok yang sedang berjalan. Ini membuktikan **pola kunci di database**, bukan aksi Rust itu sendiri; aksi Rust diuji untuk logika dan atomisitas dalam satu koneksi. Butir 28 daftar uji akhir mencatat sisanya.
@@ -91,9 +100,16 @@ keputusan 1 sampai 14 proposal, D99 sampai D102 untuk tambahan.
 - **Jumlah yang diketik dengan titik ribuan:** "150.000" terbaca 150 oleh `Decimal`. Form memberi petunjuk dan menampilkan "Terbaca: Rp 150" agar salah ketik terlihat sebelum disimpan; bentuk masukan rupiah yang lebih ramah dicatat di daftar uji akhir no. 32.
 - **Skrip staging pemilik** (A3, A4, A5, A6, A17) diperbarui dan angkanya dicocokkan dengan database lokal yang dimigrasi penuh (17 tabel ber-RLS, 19 kebijakan, 12 tabel hak penuh, 15 kunci gabungan); belum dijalankan di staging pemilik.
 
+## 3c. Temuan patch 4.4
+
+- **`Decimal::round` setengah-genap, `with_scale` memotong:** keduanya bukan pembulatan setengah-naik yang disepakati (D111). Pembulatan ditulis sendiri (`round_money`: potong, lalu tambah satu sen bila sisanya setengah sen atau lebih) dan dikunci test: 0,5 x 0,01 menjadi 0,01 dan 1,5 x 0,01 menjadi 0,02. Test gagal bila pembulatan dimatikan.
+- **Nomor `NULL` pada kolom unik:** `purchases.number` kosong selama draf; PostgreSQL menganggap `NULL` tidak sama satu sama lain, jadi banyak draf boleh ada, sedangkan dua pembelian bernomor sama dalam satu tenant ditolak (terbukti di test database). `CHECK` menjaga draf selalu tanpa nomor dan status lain selalu bernomor.
+- **Penerimaan yang ditolak tidak memakai nomor:** produk atau gudang yang dinonaktifkan sesudah draf dibuat membuat penerimaan ditolak seluruhnya (tidak ada stok yang masuk sebagian) dan nomor berikutnya tetap `...000001`.
+- **Skrip staging pemilik** (A3 sampai A6, A17) diperbarui lagi dan dicocokkan di database lokal: 19 tabel ber-RLS, 21 kebijakan, 14 tabel hak penuh, 19 kunci gabungan; belum dijalankan di staging pemilik.
+
 ## 4. Belum terbukti
 
-Lihat `docs/final-test-checklist.md` butir 24 sampai 27 (ditambahkan di patch 4.0) dan butir 29 sampai 32 (patch 4.3).
+Lihat `docs/final-test-checklist.md` butir 24 sampai 27 (ditambahkan di patch 4.0) dan butir 29 sampai 32 (patch 4.3) dan butir 33 sampai 36 (patch 4.4).
 
 ## 5. Serah-terima ke sesi berikutnya (19 Desember 2026)
 
