@@ -6,6 +6,7 @@ use laravel::db;
 #[derive(Clone, Copy)]
 pub(crate) enum Unique {
     CategoryName,
+    ExpenseCategoryName,
     UnitName,
     UnitAbbreviation,
 }
@@ -19,6 +20,13 @@ pub(crate) async fn taken(which: Unique, value: &str, except: Option<u64>) -> la
             db::query!("SELECT EXISTS (SELECT 1 FROM categories WHERE lower(name) = lower({value}) AND id <> {except})")
                 .scalar::<bool>()
                 .await?
+        }
+        Unique::ExpenseCategoryName => {
+            db::query!(
+                "SELECT EXISTS (SELECT 1 FROM expense_categories WHERE lower(name) = lower({value}) AND id <> {except})"
+            )
+            .scalar::<bool>()
+            .await?
         }
         Unique::UnitName => {
             db::query!("SELECT EXISTS (SELECT 1 FROM units WHERE lower(name) = lower({value}) AND id <> {except})")

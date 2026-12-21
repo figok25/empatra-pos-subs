@@ -1,5 +1,6 @@
 mod audit_log;
 mod category;
+mod expense;
 mod invoice;
 mod member;
 mod outlet;
@@ -18,6 +19,7 @@ mod warehouse;
 
 pub use audit_log::AuditLog;
 pub use category::{Category, CategoryDetails, CategoryFactory};
+pub use expense::{Expense, ExpenseCategory, ExpenseCategoryDetails, ExpenseCategoryFactory};
 pub use invoice::{BillingPeriod, Invoice, InvoiceFactory, InvoiceStatus};
 pub use member::{Member, MemberDetails, MemberFactory};
 pub use outlet::{Outlet, OutletDetails, OutletFactory};

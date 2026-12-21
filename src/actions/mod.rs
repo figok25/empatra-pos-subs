@@ -1,5 +1,7 @@
 mod cashiers;
 mod categories;
+mod expense_categories;
+mod expenses;
 mod expire_overdue;
 mod extend_trial;
 mod issue_invoice;
@@ -7,6 +9,7 @@ mod lock;
 mod members;
 mod numbered_code;
 mod outlets;
+mod payment_methods;
 mod plan_limits;
 mod products;
 mod request_invoice;
@@ -26,11 +29,16 @@ pub use cashiers::{
     set_cashier_active, update_cashier,
 };
 pub use categories::{CategoryError, create_category, set_category_active, update_category};
+pub use expense_categories::{
+    ExpenseCategoryError, create_expense_category, set_expense_category_active, update_expense_category,
+};
+pub use expenses::{ExpenseError, ExpenseInput, create_expense};
 pub use expire_overdue::{Expired, expire_overdue};
 pub use extend_trial::{TrialError, end_trial, extend_trial};
 pub use issue_invoice::{IssueInvoiceError, amount_for, issue_invoice};
 pub use members::{MemberError, create_member, set_member_active, update_member};
 pub use outlets::{OutletError, create_outlet, set_outlet_active, update_outlet};
+pub use payment_methods::PAYMENT_METHODS;
 pub use plan_limits::{Limited, PlanLimitError, PlanLimits};
 pub use products::{ProductError, create_product, set_product_active, update_product};
 pub use request_invoice::{RequestInvoiceError, Requested, request_invoice};

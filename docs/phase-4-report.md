@@ -10,7 +10,7 @@ blueprint v1. Phase 3 sudah di `main` (commit `735617f` dan `ee48508`); Phase 4 
 | 4.0 | Menu admin dikelompokkan (Dashboard, Master, Transaksi, Sistem; lipat di layar sempit); tombol "Lihat paket" pada halaman 403 fitur paket (admin tenant), "Hubungi admin usaha Anda" untuk kasir; peran pengguna dibagikan sebagai prop Inertia `role` | 287 lulus (tanpa test baru; satu test diperluas) | Selesai: diuji pemilik, di `main` |
 | 4.1 | Ledger stok: `stocks`, `stock_movements` (tambah-saja), `post_stock_changes` (kunci berurut), halaman Stok (baca saja), gudang berstok tidak bisa dinonaktifkan, pencabutan `UPDATE`/`DELETE` runtime (D96) | 9 test baru; skrip staging A3 sampai A17 dan B13 sampai B22 diperluas; `docs/concurrency-checks.sh` | Selesai: diuji pemilik, di `main` |
 | 4.2 | Penyesuaian stok (dokumen `ADJ-<tahun>-<6 digit>`, enam alasan, daftar item bertanda, langsung final, tambah-saja) dan nomor dokumen lewat `tenant_counters` per jenis dan tahun WIB; halaman daftar, form dengan pencarian produk, dan rincian | 9 test baru; skrip staging A3 sampai A17 dan B13 sampai B22 diperluas; `docs/concurrency-checks.sh` C5 | Selesai: diuji pemilik, di `main` |
-| 4.3 | Pengeluaran | | Belum |
+| 4.3 | Pengeluaran: `expense_categories` dan `expenses` (dokumen `EXP-<tahun>-<6 digit>`, final langsung), kategori pengeluaran (daftar, tambah, ubah, nonaktifkan), daftar, form, dan rincian pengeluaran, menu Transaksi | 7 test baru (311 lulus di sandbox, 35 migrasi); skrip staging A3 sampai A6 dan A17 diperbarui | Menunggu uji pemilik |
 | 4.4 | Pembelian | | Belum |
 | 4.5 | Penjualan (inti) | | Belum |
 | 4.6 | Layar kasir dan struk | | Belum |
@@ -58,6 +58,17 @@ keputusan 1 sampai 14 proposal, D99 sampai D102 untuk tambahan.
 - **D101** Riwayat kasir: kasir hanya melihat transaksinya sendiri dan tidak bisa void.
 - **D102** Ekspor CSV/XLSX ditunda ke Phase 5 bersama laporan; pembelian punya kolom tanggal jatuh tempo opsional (tanpa pengingat).
 
+- **D103** (4.3) Cara bayar: satu daftar tetap `cash`, `transfer`, `qris`, `other` (Tunai, Transfer bank, QRIS, Lainnya; kartu masuk Lainnya),
+  disimpan sebagai teks dengan `CHECK`, dipakai bersama oleh pengeluaran, pembelian (4.4), dan penjualan (4.5) lewat `PAYMENT_METHODS`.
+- **D104** (4.3) Outlet pengeluaran boleh kosong (biaya pusat, tampil "Pusat"); bila terisi harus outlet aktif milik tenant (kunci gabungan).
+- **D105** (4.3) Pengeluaran langsung final, tanpa draf. Tanggal diisi admin, bawaan hari ini (WIB), boleh mundur, tidak boleh melewati
+  hari ini di WIB. Keterangan wajib (maks. 255), jumlah lebih dari nol dengan dua desimal. Tidak ada rute ubah atau hapus; keabadian
+  dijaga aplikasi saja, tanpa trigger (daftar uji akhir no. 29).
+- **D106** (4.3) Kategori pengeluaran mengikuti pola kategori produk: nama wajib dan unik tanpa membedakan huruf, kode opsional dan unik,
+  aktif atau nonaktif, tanpa kategori bawaan. Kategori nonaktif tidak muncul di form baru, tetapi pengeluaran lamanya tetap terbaca.
+- **D107** (4.3) Admin tenant saja (`Needs::Operations`), tanpa fitur paket khusus. Kolom void (`voided_at`, alasan, dan sebagainya)
+  ditambahkan di 4.7.
+
 ## 3. Temuan patch 4.1
 
 - **Test dua koneksi tidak mungkin di test Rust.** Tiap test berjalan dalam transaksi yang tidak pernah di-commit (`docs/testing.md` crate), jadi koneksi kedua tidak melihat datanya. Proposal menyebut "test dua koneksi"; yang dibuat gantinya adalah `docs/concurrency-checks.sh`, dua sesi `psql` sungguhan pada tabel yang sama. Hasil di sandbox (PostgreSQL 17, role sungguhan): sesi kedua menunggu 1,5 detik dan melihat stok nol, `CHECK` menolak pengurangan nekat, dua dokumen berurutan terbalik selesai tanpa deadlock, kontrol berurutan terbalik memang deadlock, dan penonaktifan gudang menunggu pengiriman stok yang sedang berjalan. Ini membuktikan **pola kunci di database**, bukan aksi Rust itu sendiri; aksi Rust diuji untuk logika dan atomisitas dalam satu koneksi. Butir 28 daftar uji akhir mencatat sisanya.
@@ -73,9 +84,16 @@ keputusan 1 sampai 14 proposal, D99 sampai D102 untuk tambahan.
 - **Item bertanda:** form menerima selisih (positif menambah, negatif mengurangi), bukan "jumlah hasil hitung". Bila pemilik lebih suka mengisi hasil hitung dan membiarkan sistem menghitung selisih, itu perubahan di form saja.
 - **Tidak ada void atau ubah** untuk penyesuaian: koreksi lewat penyesuaian baru (keputusan D87).
 
+## 3b. Temuan patch 4.3
+
+- **Kunci gabungan dengan kolom boleh kosong:** `expenses.outlet_id` boleh `NULL`; kunci asing gabungan `(tenant_id, outlet_id)` tidak diperiksa bila salah satu kolomnya kosong, jadi biaya pusat lolos, dan outlet tenant lain tetap ditolak (terbukti di test database).
+- **Tanggal dihitung di WIB, bukan UTC:** pemeriksaan "tidak di masa depan" memakai tanggal Jakarta (`laravel::now().in_tz("Asia/Jakarta")`); test memajukan jam ke 17:30 UTC, saat Jakarta sudah tanggal berikutnya.
+- **Jumlah yang diketik dengan titik ribuan:** "150.000" terbaca 150 oleh `Decimal`. Form memberi petunjuk dan menampilkan "Terbaca: Rp 150" agar salah ketik terlihat sebelum disimpan; bentuk masukan rupiah yang lebih ramah dicatat di daftar uji akhir no. 32.
+- **Skrip staging pemilik** (A3, A4, A5, A6, A17) diperbarui dan angkanya dicocokkan dengan database lokal yang dimigrasi penuh (17 tabel ber-RLS, 19 kebijakan, 12 tabel hak penuh, 15 kunci gabungan); belum dijalankan di staging pemilik.
+
 ## 4. Belum terbukti
 
-Lihat `docs/final-test-checklist.md` butir 24 sampai 27 (ditambahkan di patch 4.0).
+Lihat `docs/final-test-checklist.md` butir 24 sampai 27 (ditambahkan di patch 4.0) dan butir 29 sampai 32 (patch 4.3).
 
 ## 5. Serah-terima ke sesi berikutnya (19 Desember 2026)
 
@@ -111,7 +129,6 @@ Lihat `docs/final-test-checklist.md` butir 24 sampai 27 (ditambahkan di patch 4.
   job tenant, rekening supplier), perbarui `AGENTS.md`.
 
 ### Hal yang perlu diputuskan pemilik (tanyakan di sesi yang bersangkutan, jangan menebak)
-- 4.3: daftar metode bayar (tunai, transfer, lainnya?) dan apakah pengeluaran bisa dipakai tanpa outlet (biaya pusat).
 - 4.4: apakah menerima pembelian memperbarui harga beli produk; apakah draf pembelian bisa diubah dan dihapus (rekomendasi: ya, hanya selama draf).
 - 4.5 dan 4.6: metode bayar penjualan; lebar struk bawaan; apakah kasir boleh menjual dengan harga selain harga jual produk (rekomendasi: tidak).
 - Pajak (butir 24): per produk atau per tenant, harga termasuk pajak atau belum; dibahas sebelum Phase 5, bukan di Phase 4.

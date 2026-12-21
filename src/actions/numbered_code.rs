@@ -61,18 +61,21 @@ pub(crate) async fn next_code(counter: Counter, tenant_id: u64) -> laravel::Resu
 #[derive(Clone, Copy)]
 pub(crate) enum Document {
     Adjustment,
+    Expense,
 }
 
 impl Document {
     fn name(self) -> &'static str {
         match self {
             Self::Adjustment => "adjustment",
+            Self::Expense => "expense",
         }
     }
 
     fn prefix(self) -> &'static str {
         match self {
             Self::Adjustment => "ADJ",
+            Self::Expense => "EXP",
         }
     }
 }

@@ -47,3 +47,19 @@ export const formatQuantity = (value: string | number) =>
 /** The date and time of a stored instant, on the Jakarta clock. */
 export const formatDateTime = (value: string) =>
     new Date(value).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', dateStyle: 'medium', timeStyle: 'short' });
+
+export const paymentMethodLabel: Record<string, string> = {
+    cash: 'Tunai',
+    transfer: 'Transfer bank',
+    qris: 'QRIS',
+    other: 'Lainnya',
+};
+
+export const expenseStatusLabel: Record<string, string> = { final: 'Final', voided: 'Dibatalkan' };
+
+/** A calendar date stored without a time ("2026-12-21"), shown as written, without any time zone shift. */
+export const formatDay = (value: string) => {
+    const [year, month, day] = value.split('-').map(Number);
+
+    return new Date(year, month - 1, day).toLocaleDateString('id-ID', { dateStyle: 'medium' });
+};
