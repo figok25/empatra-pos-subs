@@ -13,6 +13,7 @@ blueprint v1. Phase 3 sudah di `main` (commit `735617f` dan `ee48508`); Phase 4 
 | 4.3 | Pengeluaran: `expense_categories` dan `expenses` (dokumen `EXP-<tahun>-<6 digit>`, final langsung), kategori pengeluaran (daftar, tambah, ubah, nonaktifkan), daftar, form, dan rincian pengeluaran, menu Transaksi | 7 test baru (311 lulus di sandbox, 35 migrasi); skrip staging A3 sampai A6 dan A17 diperbarui | Menunggu uji pemilik |
 | 4.4 | Pembelian (tanpa pembayaran): `purchases` dan `purchase_items`, draf yang boleh diubah dan dihapus, penerimaan barang yang menambah stok (`PUR-<tahun>-<6 digit>`), daftar, form, rincian, menu Transaksi | 9 test baru; skrip staging A3 sampai A6 dan A17 diperbarui | Menunggu uji pemilik |
 | 4.4b | Pembayaran pembelian: `purchase_payments` (dicatat untuk pembelian diterima, tanpa kelebihan bayar, dibatalkan satu per satu dengan alasan), status bayar dan sisa tagihan dihitung, kolom bayar dan total hutang di daftar pembelian | 6 test baru; skrip staging A3 sampai A6 dan A17 diperbarui | Menunggu uji pemilik |
+| 4.5 | Penjualan inti, tanpa layar: `sales`, `sale_items`, `sale_payments`, finalisasi atomik lewat `POST /kasir/sales` (JSON), kunci idempotensi, penguncian SKU dan satuan produk | 8 test baru; C6 pada `concurrency-checks.sh` dijalankan di PostgreSQL lokal; skrip staging A3 sampai A6 dan A17 diperbarui | Menunggu uji pemilik (tanpa uji browser) |
 | 4.4 | Pembelian | | Belum |
 | 4.5 | Penjualan (inti) | | Belum |
 | 4.6 | Layar kasir dan struk | | Belum |
@@ -84,6 +85,17 @@ keputusan 1 sampai 14 proposal, D99 sampai D102 untuk tambahan.
 - **D117** (4.4b) Pembayaran yang salah dibatalkan satu per satu: admin tenant, alasan wajib (maks. 255), siapa dan kapan dicatat, dan tidak dihitung lagi; baris tetap tersimpan. `cancel_purchase_payment` dipakai ulang oleh void pembelian di 4.7 (D92).
 - **D118** (4.4b) Pencatatan dan pembatalan mengunci baris pembelian lebih dulu (urutan kunci D113), lalu menjumlahkan pembayaran di dalam kunci itu. Audit `purchase.payment_recorded` dan `purchase.payment_cancelled`. Admin tenant saja; kas atau bank asal uang tetap ditunda (D93).
 
+- **D119** (4.5) Tabel `sales` (nomor `SAL-<tahun>-<6 digit>`, outlet, gudang sumber, member opsional, kasir, total, status `completed` atau `voided`, kunci idempotensi), `sale_items` (salinan SKU, nama, satuan, jumlah, harga satuan, jumlah harga baris), dan `sale_payments` (satu baris per penjualan). Tabel biasa ber-RLS: status berubah saat void (4.7).
+- **D120** (4.5) Finalisasi atomik dalam satu transaksi: stok dikurangi lewat buku besar (jenis `Sale`), dokumen, item, pembayaran, dan audit disimpan bersama. Satu baris yang kekurangan stok menggagalkan seluruh penjualan; stok negatif ditolak. Penjualan tidak punya draf.
+- **D121** (4.5) Harga selalu dari server: klien hanya mengirim produk dan jumlah; harga jual produk saat itu disimpan sebagai salinan. Produk berharga jual 0 ditolak. Tanpa diskon, pajak, dan biaya tambahan (D99); jumlah harga baris dibulatkan setengah naik (D111); total harus lebih dari nol.
+- **D122** (4.5) Kunci idempotensi 16 sampai 64 karakter (huruf, angka, `-`, `_`), unik per tenant. Pengiriman ulang oleh pengguna yang sama mengembalikan penjualan yang sama (`replayed: true`) tanpa mengurangi stok lagi; pengguna lain dengan kunci itu ditolak (409). Dua permintaan serentak dengan kunci sama bergantian lewat kunci penasihat transaksi (`pg_advisory_xact_lock`), dibuktikan di C6.
+- **D123** (4.5) Gudang sumber = gudang default outlet. Admin boleh menjual di semua outlet aktif; kasir hanya di outlet yang ditugaskan (403 di luar itu). Outlet tidak aktif atau tanpa gudang default aktif ditolak.
+- **D124** (4.5) Isi penjualan: 1 sampai 100 baris, produk aktif tanpa kembar, jumlah > 0 (3 desimal, maks. 1.000.000), member opsional dan aktif (tanpa poin).
+- **D125** (4.5) Pembayaran lunas saat transaksi, tanpa piutang. Cara bayar dari `PAYMENT_METHODS`. Untuk tunai, klien boleh mengirim uang diterima (tidak kurang dari total); kembalian dihitung dan disimpan, dan database menolak uang diterima untuk cara bayar selain tunai.
+- **D126** (4.5) Urutan kunci: kunci idempotensi, gudang dan stok menurut id, lalu nomor dokumen paling akhir. Id penjualan dipesan lebih dulu dari urutan tabel agar setiap mutasi stok bisa menunjuk dokumennya, sedangkan nomor (yang mengunci penghitung) diambil sesudah kunci stok.
+- **D127** (4.5) SKU dan satuan produk terkunci begitu produk muncul di pembelian (termasuk draf), penjualan, penyesuaian stok, atau mutasi stok (butir 14, D95). Nama, kategori, dan harga tetap bisa diubah karena penjualan menyimpan salinannya.
+- **D128** (4.5) Admin dan kasir menjual lewat `POST /kasir/sales` (JSON) di grup `Needs::Operations`. Belum ada halaman: layar kasir di 4.6, daftar dan void di 4.7 (D101).
+
 ## 3. Temuan patch 4.1
 
 - **Test dua koneksi tidak mungkin di test Rust.** Tiap test berjalan dalam transaksi yang tidak pernah di-commit (`docs/testing.md` crate), jadi koneksi kedua tidak melihat datanya. Proposal menyebut "test dua koneksi"; yang dibuat gantinya adalah `docs/concurrency-checks.sh`, dua sesi `psql` sungguhan pada tabel yang sama. Hasil di sandbox (PostgreSQL 17, role sungguhan): sesi kedua menunggu 1,5 detik dan melihat stok nol, `CHECK` menolak pengurangan nekat, dua dokumen berurutan terbalik selesai tanpa deadlock, kontrol berurutan terbalik memang deadlock, dan penonaktifan gudang menunggu pengiriman stok yang sedang berjalan. Ini membuktikan **pola kunci di database**, bukan aksi Rust itu sendiri; aksi Rust diuji untuk logika dan atomisitas dalam satu koneksi. Butir 28 daftar uji akhir mencatat sisanya.
@@ -120,9 +132,17 @@ keputusan 1 sampai 14 proposal, D99 sampai D102 untuk tambahan.
 - **Nama label bentrok:** `paymentStatusLabel` sudah dipakai untuk pembayaran platform; label pembelian diberi nama `purchasePaymentStatusLabel`.
 - **Skrip staging pemilik** diperbarui lagi dan dicocokkan di database lokal: 20 tabel ber-RLS, 22 kebijakan, 15 tabel hak penuh, 20 kunci gabungan; belum dijalankan di staging pemilik.
 
+## 3e. Temuan patch 4.5
+
+- **Id dipesan sebelum nomor:** mutasi stok perlu `document_id`, tetapi nomor tidak boleh diambil sebelum kunci stok (dua penjualan bisa saling menunggu: satu memegang penghitung dan menunggu stok, satu memegang stok dan menunggu penghitung). Karena itu id diambil dari `nextval(pg_get_serial_sequence('sales','id'))`, stok diposting, lalu nomor diambil dan baris disimpan dengan id itu. Bila transaksi gagal, id hangus (lubang pada id, bukan pada nomor).
+- **Kunci penasihat untuk kunci idempotensi:** tanpanya dua permintaan serentak sama-sama tidak menemukan penjualan lama, lalu yang kedua gagal di indeks unik (500). C6b menunjukkan perilaku tanpa kunci (sesi B melihat 0, lalu INSERT-nya gagal dengan `sales_tenant_id_idempotency_key_unique`); C6 menunjukkan perilaku dengan kunci (sesi B menunggu, lalu melihat 1).
+- **Penjualan gagal tidak memakai nomor:** satu baris kekurangan stok mengembalikan seluruh transaksi; penjualan berikutnya mendapat `...000001`.
+- **Penguncian SKU mencakup draf pembelian:** produk di `purchase_items` (bahkan draf) tidak bisa berganti SKU atau satuan; cabang `sale_items` pada pemeriksaan praktis tumpang tindih dengan mutasi stok, karena setiap penjualan membuat mutasi.
+- **Skrip staging pemilik** diperbarui lagi dan dicocokkan di database lokal: 23 tabel ber-RLS, 25 kebijakan, 18 tabel hak penuh, 26 kunci gabungan; belum dijalankan di staging pemilik.
+
 ## 4. Belum terbukti
 
-Lihat `docs/final-test-checklist.md` butir 24 sampai 27 (ditambahkan di patch 4.0) dan butir 29 sampai 32 (patch 4.3) butir 33 sampai 36 (patch 4.4), dan butir 37 sampai 39 (patch 4.4b).
+Lihat `docs/final-test-checklist.md` butir 24 sampai 27 (ditambahkan di patch 4.0) dan butir 29 sampai 32 (patch 4.3) butir 33 sampai 36 (patch 4.4), dan butir 37 sampai 39 (patch 4.4b), dan butir 40 sampai 43 (patch 4.5).
 
 ## 5. Serah-terima ke sesi berikutnya (19 Desember 2026)
 

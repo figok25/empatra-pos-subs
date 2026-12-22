@@ -16,6 +16,7 @@ mod purchase_payments;
 mod purchases;
 mod request_invoice;
 mod review_payment;
+mod sales;
 mod start_trial;
 mod stock_adjustments;
 mod stock_ledger;
@@ -53,6 +54,7 @@ pub use purchases::{
 };
 pub use request_invoice::{RequestInvoiceError, Requested, request_invoice};
 pub use review_payment::{ReviewPaymentError, approve_payment, reject_payment};
+pub use sales::{SaleError, SaleInput, SaleLine, SaleOutcome, create_sale};
 pub use start_trial::{StartTrialError, start_trial};
 pub use stock_adjustments::{AdjustmentError, AdjustmentInput, REASONS, create_stock_adjustment};
 pub use stock_ledger::{StockChange, StockError, StockKind, post_stock_changes};

@@ -25,10 +25,30 @@ pub enum ProductError {
     #[error("Satuan tidak ditemukan atau sudah tidak aktif.")]
     #[status(422)]
     UnitUnavailable,
+    #[error("Kode produk dan satuan tidak bisa diubah karena produk ini sudah dipakai transaksi.")]
+    #[status(422)]
+    IdentityLocked,
 }
 
 fn active_tenant() -> laravel::Result<u64> {
     current_tenant_id().ok_or_else(|| laravel::Error::msg("there is no active tenant"))
+}
+
+/// Whether the product appears in any purchase, sale, stock adjustment or stock movement. From then on its SKU and
+/// unit are fixed (D95): the history refers to them, and a unit that changes under old quantities changes what
+/// they mean. Name, category and prices stay editable because sales keep their own copy. Run inside `within_tenant`.
+async fn is_in_use(product_id: u64) -> laravel::Result<bool> {
+    let id = product_id as i64;
+
+    Ok(db::query!(
+        "SELECT (EXISTS (SELECT 1 FROM purchase_items WHERE product_id = {id}) \
+              OR EXISTS (SELECT 1 FROM sale_items WHERE product_id = {id}) \
+              OR EXISTS (SELECT 1 FROM stock_adjustment_items WHERE product_id = {id}) \
+              OR EXISTS (SELECT 1 FROM stock_movements WHERE product_id = {id}))"
+    )
+    .scalar::<bool>()
+    .await?
+    .unwrap_or(false))
 }
 
 async fn ensure_free(details: &ProductDetails, except: Option<u64>) -> laravel::Result<()> {
@@ -150,6 +170,10 @@ pub async fn update_product(actor: &User, id: u64, details: ProductDetails) -> l
             let mut product = Product::find(id).await?.or_abort(404)?;
             ensure_free(&details, Some(product.id)).await?;
             ensure_choices_usable(&details, Some(&product)).await?;
+
+            if (details.sku != product.sku || details.unit_id != product.unit_id) && is_in_use(product.id).await? {
+                return Err(ProductError::IdentityLocked.into());
+            }
 
             let old = (product.buy_price.clone(), product.sell_price.clone());
 

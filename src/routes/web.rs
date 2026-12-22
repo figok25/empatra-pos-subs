@@ -6,8 +6,8 @@ use crate::http::handlers::{
     activity, areas, auth, billing, cashier_activation, cashier_passwords, cashiers, categories, category_activation,
     dashboard, expense_categories, expense_category_activation, expenses, invoice_requests, invoices,
     member_activation, members, outlet_activation, outlets, payments, plans, platform_settings, product_activation,
-    products, purchase_payments, purchases, stock_adjustments, stocks, supplier_activation, suppliers, tenant_contacts,
-    tenants, trial_extensions, trials, unit_activation, units, warehouse_activation, warehouses,
+    products, purchase_payments, purchases, sales, stock_adjustments, stocks, supplier_activation, suppliers,
+    tenant_contacts, tenants, trial_extensions, trials, unit_activation, units, warehouse_activation, warehouses,
 };
 use crate::http::middleware::{Feature, Needs, check_subscription, require_feature, resolve_tenant};
 
@@ -64,6 +64,7 @@ pub fn routes(route: &mut Router) {
 
             route.middleware(check_subscription(Needs::Operations)).group(|route| {
                 route.get("/kasir", areas::cashier);
+                route.post("/kasir/sales", sales::store);
                 route.get("/admin/outlets", outlets::index);
                 route.get("/admin/outlets/create", outlets::create);
                 route.post("/admin/outlets", outlets::store);

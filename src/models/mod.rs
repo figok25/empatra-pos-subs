@@ -9,6 +9,7 @@ mod platform_payment;
 mod platform_setting;
 mod product;
 mod purchase;
+mod sale;
 mod stock;
 mod subscription;
 mod supplier;
@@ -29,6 +30,7 @@ pub use platform_payment::{PaymentStatus, PlatformPayment, PlatformPaymentFactor
 pub use platform_setting::{PlatformSetting, PlatformSettingFactory};
 pub use product::{Product, ProductDetails, ProductFactory, ProductPriceChange};
 pub use purchase::{Purchase, PurchaseItem, PurchasePayment};
+pub use sale::{Sale, SaleItem, SalePayment};
 pub use stock::{Stock, StockAdjustment, StockAdjustmentItem, StockMovement};
 pub use subscription::{Subscription, SubscriptionFactory, SubscriptionStatus, TenantAccess};
 pub use supplier::{Supplier, SupplierDetails, SupplierFactory};

@@ -13,7 +13,7 @@ use crate::models::{
 };
 
 /// The largest amount a `numeric(14,2)` column holds.
-const MAX_AMOUNT: &str = "999999999999.99";
+pub(super) const MAX_AMOUNT: &str = "999999999999.99";
 
 #[derive(Debug, thiserror::Error, Status)]
 pub enum PurchaseError {
@@ -77,7 +77,7 @@ struct PricedLine {
 
 /// Rounds an amount to two decimals, half up. `Decimal::round` is half-even and `with_scale` cuts, so the half-up
 /// rule is written out: cut, then add a cent when what was cut off is half a cent or more.
-fn round_money(amount: &Decimal) -> Decimal {
+pub(super) fn round_money(amount: &Decimal) -> Decimal {
     let cut = amount.with_scale(2);
     let rest = amount - &cut;
     let half_cent: Decimal = "0.005".parse().expect("a valid decimal");

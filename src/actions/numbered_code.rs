@@ -63,6 +63,7 @@ pub(crate) enum Document {
     Adjustment,
     Expense,
     Purchase,
+    Sale,
 }
 
 impl Document {
@@ -71,6 +72,7 @@ impl Document {
             Self::Adjustment => "adjustment",
             Self::Expense => "expense",
             Self::Purchase => "purchase",
+            Self::Sale => "sale",
         }
     }
 
@@ -79,6 +81,7 @@ impl Document {
             Self::Adjustment => "ADJ",
             Self::Expense => "EXP",
             Self::Purchase => "PUR",
+            Self::Sale => "SAL",
         }
     }
 }

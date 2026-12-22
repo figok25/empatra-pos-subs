@@ -24,6 +24,7 @@ pub mod product_activation;
 pub mod products;
 pub mod purchase_payments;
 pub mod purchases;
+pub mod sales;
 pub mod stock_adjustments;
 pub mod stocks;
 pub mod supplier_activation;

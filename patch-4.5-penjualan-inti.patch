@@ -1,0 +1,1599 @@
+diff --git a/database/migrations/2026_12_24_100000_create_sales_table.rs b/database/migrations/2026_12_24_100000_create_sales_table.rs
+new file mode 100644
+index 0000000..268fd6e
+--- /dev/null
++++ b/database/migrations/2026_12_24_100000_create_sales_table.rs
+@@ -0,0 +1,52 @@
++use laravel::db::AnyTransaction;
++
++use crate::tenant_table;
++
++/// Tenant table. A sale is complete from the moment it is saved (paid in full, stock already taken): there is no
++/// draft. It is never edited; only `status` changes, once, when it is voided (patch 4.7). `number` is the document
++/// number (`SAL-2026-000001`). `idempotency_key` is chosen by the client for each attempt to sell, so a resent
++/// request finds the sale it already made instead of selling twice (D91).
++pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
++    tx.schema()
++        .create("sales", |table| {
++            table.id();
++            table.foreign_id("tenant_id").references("tenants").restrict_on_delete();
++            table.string("number").length(30);
++            table.string("idempotency_key").length(64);
++            table.foreign_id("outlet_id");
++            table.foreign_id("warehouse_id");
++            table.foreign_id("member_id").nullable();
++            table.decimal("total", 14, 2);
++            table.string("status").length(10).default("completed");
++            table.foreign_id("created_by_id").nullable().references("users").null_on_delete();
++            table.timestamps();
++
++            table.unique(["tenant_id", "number"]);
++            table.unique(["tenant_id", "idempotency_key"]);
++            table.index(["tenant_id", "created_at"]);
++            table.index(["tenant_id", "outlet_id"]);
++            table
++                .foreign(["tenant_id", "outlet_id"])
++                .references("outlets", ["tenant_id", "id"])
++                .restrict_on_delete();
++            table
++                .foreign(["tenant_id", "warehouse_id"])
++                .references("warehouses", ["tenant_id", "id"])
++                .restrict_on_delete();
++            table
++                .foreign(["tenant_id", "member_id"])
++                .references("members", ["tenant_id", "id"])
++                .restrict_on_delete();
++        })
++        .await?;
++
++    for statement in [
++        "alter table sales add constraint sales_status_valid check (status in ('completed', 'voided'))",
++        "alter table sales add constraint sales_total_positive check (total > 0)",
++        "alter table sales add constraint sales_key_length check (char_length(idempotency_key) between 16 and 64)",
++    ] {
++        tx.query(statement).statement().await?;
++    }
++
++    tenant_table::secure(tx, "sales").await
++}
+diff --git a/database/migrations/2026_12_24_100100_create_sale_items_table.rs b/database/migrations/2026_12_24_100100_create_sale_items_table.rs
+new file mode 100644
+index 0000000..7ff32bb
+--- /dev/null
++++ b/database/migrations/2026_12_24_100100_create_sale_items_table.rs
+@@ -0,0 +1,42 @@
++use laravel::db::AnyTransaction;
++
++use crate::tenant_table;
++
++/// The lines of a sale. The product's SKU, name and unit are copied here as they were at the time of the sale
++/// (D90), so a later rename never changes what a receipt says. `unit_price` is the product's selling price then.
++pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
++    tx.schema()
++        .create("sale_items", |table| {
++            table.id();
++            table.foreign_id("tenant_id").references("tenants").restrict_on_delete();
++            table.foreign_id("sale_id");
++            table.foreign_id("product_id");
++            table.string("sku");
++            table.string("name");
++            table.string("unit");
++            table.decimal("quantity", 14, 3);
++            table.decimal("unit_price", 14, 2);
++            table.decimal("line_total", 14, 2);
++
++            table.unique(["sale_id", "product_id"]);
++            table
++                .foreign(["tenant_id", "sale_id"])
++                .references("sales", ["tenant_id", "id"])
++                .restrict_on_delete();
++            table
++                .foreign(["tenant_id", "product_id"])
++                .references("products", ["tenant_id", "id"])
++                .restrict_on_delete();
++        })
++        .await?;
++
++    for statement in [
++        "alter table sale_items add constraint sale_items_quantity_positive check (quantity > 0)",
++        "alter table sale_items add constraint sale_items_unit_price_positive check (unit_price > 0)",
++        "alter table sale_items add constraint sale_items_line_total_not_negative check (line_total >= 0)",
++    ] {
++        tx.query(statement).statement().await?;
++    }
++
++    tenant_table::secure(tx, "sale_items").await
++}
+diff --git a/database/migrations/2026_12_24_100200_create_sale_payments_table.rs b/database/migrations/2026_12_24_100200_create_sale_payments_table.rs
+new file mode 100644
+index 0000000..bb38fb3
+--- /dev/null
++++ b/database/migrations/2026_12_24_100200_create_sale_payments_table.rs
+@@ -0,0 +1,40 @@
++use laravel::db::AnyTransaction;
++
++use crate::tenant_table;
++
++/// The payment of a sale: one row per sale for now (D90), paid in full when the sale is made. For cash the cashier
++/// may enter the money received (`tendered`) and the change given back is kept beside it. The application never
++/// moves money; this only records it.
++pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
++    tx.schema()
++        .create("sale_payments", |table| {
++            table.id();
++            table.foreign_id("tenant_id").references("tenants").restrict_on_delete();
++            table.foreign_id("sale_id");
++            table.string("payment_method").length(20);
++            table.decimal("amount", 14, 2);
++            table.decimal("tendered", 14, 2).nullable();
++            table.decimal("change_given", 14, 2).nullable();
++
++            table.unique(["sale_id"]);
++            table
++                .foreign(["tenant_id", "sale_id"])
++                .references("sales", ["tenant_id", "id"])
++                .restrict_on_delete();
++        })
++        .await?;
++
++    for statement in [
++        "alter table sale_payments add constraint sale_payments_amount_positive check (amount > 0)",
++        "alter table sale_payments add constraint sale_payments_method_valid check (\
++            payment_method in ('cash', 'transfer', 'qris', 'other'))",
++        // Money received is recorded for cash only, never short of the amount, and the change is exactly the rest.
++        "alter table sale_payments add constraint sale_payments_cash_tendered check (\
++            (tendered is null and change_given is null) \
++            or (payment_method = 'cash' and tendered >= amount and change_given = tendered - amount))",
++    ] {
++        tx.query(statement).statement().await?;
++    }
++
++    tenant_table::secure(tx, "sale_payments").await
++}
+diff --git a/docs/concurrency-checks.sh b/docs/concurrency-checks.sh
+index 73e7823..c5a261f 100644
+--- a/docs/concurrency-checks.sh
++++ b/docs/concurrency-checks.sh
+@@ -9,3 +9,5 @@
+ #   C4 pengiriman stok memegang kunci bersama pada gudang: penonaktifan (kunci eksklusif) menunggu, lalu melihat stoknya;
+-#   C5 nomor dokumen: sesi kedua menunggu penghitung, dan bila sesi pertama batal, nomornya dipakai sesi kedua (tanpa lubang).
++#   C5 nomor dokumen: sesi kedua menunggu penghitung, dan bila sesi pertama batal, nomornya dipakai sesi kedua (tanpa lubang);
++#   C6 kunci idempotensi penjualan (patch 4.5): dua permintaan dengan kunci yang sama bergantian lewat kunci penasihat, dan
++#      tanpa kunci itu yang kedua baru gagal di indeks unik.
+ #
+@@ -24,3 +26,3 @@ cleanup() {
+   q -c "begin; $(scope)
+-        delete from tenant_counters; delete from stocks; delete from products; delete from units; delete from warehouses; reset role;
++        delete from tenant_counters; delete from sales; delete from stocks; delete from products; delete from units; delete from outlets; delete from warehouses; reset role;
+         delete from tenants where id = $T; commit;" >/dev/null 2>&1
+@@ -110 +112,28 @@ wait
+ echo "sesi B menunggu ${WAITED} ms dan mendapat ${GOT} (harapan: >= 1500 dan 1)"
++
++echo "== C6 kunci idempotensi penjualan: dua permintaan dengan kunci sama bergantian (harapan: sesi B menunggu >= 1500 ms, lalu melihat 1 penjualan dan tidak menambah)"
++q >/dev/null <<SQL
++begin; $(scope)
++insert into outlets (tenant_id, code, name) values ($T, 'O1', 'O1');
++commit;
++SQL
++O=$(q -c "begin; $(scope) select id from outlets; commit;" | tail -1)
++KEY1="conc-key-0000000001"
++KEY2="conc-key-0000000002"
++sale_sql() { echo "insert into sales (tenant_id, number, idempotency_key, outlet_id, warehouse_id, total, created_at, updated_at) values ($T, '$1', '$2', $O, $W, 100, now(), now());"; }
++LOCKSQL="select pg_advisory_xact_lock(hashtext('sale:$T:$KEY1'));"
++( q -c "begin; $(scope) $LOCKSQL select pg_sleep(2); $(sale_sql SAL-C-1 $KEY1) commit;" >/dev/null ) &
++sleep 0.5
++START=$(now_ms)
++SEEN=$(q -c "begin; $(scope) $LOCKSQL select count(*) from sales where idempotency_key = '$KEY1'; commit;" | grep -E '^[0-9]+$' | tail -1)
++WAITED=$(( $(now_ms) - START ))
++wait
++echo "sesi B menunggu ${WAITED} ms dan melihat ${SEEN} penjualan dengan kunci itu (harapan: >= 1500 dan 1)"
++
++echo "== C6b kontrol: tanpa kunci penasihat sesi B tidak melihat apa-apa dan INSERT-nya baru gagal di indeks unik (harapan: 0, lalu GALAT sales_tenant_id_idempotency_key_unique)"
++( q -c "begin; $(scope) $(sale_sql SAL-C-2 $KEY2) select pg_sleep(2); commit;" >/dev/null ) &
++sleep 0.5
++SEEN=$(q -c "begin; $(scope) select count(*) from sales where idempotency_key = '$KEY2'; commit;" | grep -E '^[0-9]+$' | tail -1)
++echo "sesi B melihat ${SEEN} penjualan sebelum sesi A commit (harapan: 0)"
++q -c "begin; $(scope) $(sale_sql SAL-C-3 $KEY2) commit;" 2>&1 | grep -o 'sales_tenant_id_idempotency_key_unique' | head -1
++wait
+diff --git a/docs/final-test-checklist.md b/docs/final-test-checklist.md
+index 534cac0..e73b11b 100644
+--- a/docs/final-test-checklist.md
++++ b/docs/final-test-checklist.md
+@@ -21,3 +21,3 @@ # Daftar uji menyeluruh akhir proyek
+ | 13 | Menonaktifkan gudang yang sudah punya stok: aturannya (tolak atau minta pindahkan stok) | Phase 3 patch 3.2 | Diputuskan dan diuji di patch 4.1 (D95): ditolak selama ada saldo di atas nol, di bawah kunci bersama pada baris gudang. Uji browser oleh pemilik | Selesai: diuji browser pemilik (19 Desember 2026) |
+-| 14 | Mengubah kode produk (SKU) yang sudah dipakai transaksi: aturan penguncian | Phase 3 patch 3.4: belum ada transaksi | Tentukan dan uji di Phase 4 bersama penjualan dan pembelian | Ditunda |
++| 14 | Mengubah kode produk (SKU) yang sudah dipakai transaksi: aturan penguncian | Phase 3 patch 3.4: belum ada transaksi; Phase 4 patch 4.5 (D127) | Aturan terkunci dan diuji test Rust (produk di pembelian, penjualan, penyesuaian, atau mutasi stok tidak bisa ganti SKU atau satuan); tampilan form produk belum menandai kolom terkunci (butir 42) | Aturan selesai di 4.5; tampilan ditunda |
+ | 15 | Pencarian nama, kode, atau barcode (`contains`) pada tenant dengan puluhan ribu produk: kecepatan, dan perlu tidaknya indeks trigram | Phase 3 patch 3.4: diuji dengan puluhan baris saja | Isi 50.000 produk di staging, ukur halaman Produk, halaman Stok (pencarian memakai hingga 500 produk yang cocok), dan pencarian layar kasir (4.6) | Belum |
+@@ -35,3 +35,3 @@ # Daftar uji menyeluruh akhir proyek
+ | 27 | Ekspor CSV/XLSX riwayat transaksi | Blueprint 4.3 D; D102 | Dibuat bersama laporan Phase 5 | Ditunda |
+-| 28 | Dua permintaan nyata bersamaan pada jalur stok (aksi Rust, bukan hanya pola SQL): test Rust berjalan dalam satu transaksi yang tidak pernah di-commit, jadi tidak bisa memakai dua koneksi | Patch 4.1; `docs/concurrency-checks.sh` membuktikan pola kunci di database | Setelah penjualan ada (4.5): kirim dua permintaan finalisasi bersamaan untuk stok terakhir (misalnya dua `curl` paralel) dan periksa hasilnya; jalankan `docs/concurrency-checks.sh` di staging pemilik | Belum |
++| 28 | Dua permintaan nyata bersamaan pada jalur stok (aksi Rust, bukan hanya pola SQL): test Rust berjalan dalam satu transaksi yang tidak pernah di-commit, jadi tidak bisa memakai dua koneksi | Patch 4.1; `docs/concurrency-checks.sh` membuktikan pola kunci di database | Penjualan ada sejak 4.5 (`POST /kasir/sales`, butuh sesi login); permintaan serentak sungguhan diuji bersama layar kasir 4.6 (butir 40); jalankan `docs/concurrency-checks.sh` di staging pemilik | Belum |
+ | 29 | Pengeluaran final hanya dijaga aplikasi: tidak ada rute ubah atau hapus, tetapi `empatra_app` dan `empatra_runtime` masih memegang `UPDATE` dan `DELETE` pada `expenses` (status berubah saat void) | Patch 4.3, D105 | Putuskan di 4.7 bersama void: trigger yang menolak perubahan jumlah, kategori, outlet, dan tanggal setelah final, atau terima risikonya; uji dengan `UPDATE` langsung | Ditunda ke 4.7 |
+@@ -47 +47,5 @@ # Daftar uji menyeluruh akhir proyek
+ | 39 | Void pembelian (4.7) harus membatalkan semua pembayaran aktifnya lewat `cancel_purchase_payment` (D92, D117) dan memakai urutan kunci pembelian, lalu gudang dan stok; pembayaran sendiri hanya dijaga aplikasi (tidak ada rute ubah; `empatra_app` memegang `UPDATE` dan `DELETE`) | Patch 4.4b | Dibuktikan di 4.7 dengan test void pembelian yang sudah dibayar sebagian | Ditunda ke 4.7 |
++| 40 | Dua penjualan serentak dengan kunci idempotensi sama (satu sale, bukan dua) dan dua penjualan serentak untuk stok terakhir lewat `POST /kasir/sales` sungguhan; C1 dan C6 membuktikan pola kunci di PostgreSQL, tetapi bukan aksi Rust-nya, dan test Rust memakai satu koneksi | Patch 4.5, D122 | Setelah layar kasir ada (4.6): klik ganda cepat dan dua tab pada stok terakhir di staging; jalankan `docs/concurrency-checks.sh` (C1 sampai C6) di staging | Belum |
++| 41 | Bukti RLS dan hak `empatra_runtime` untuk `sales`, `sale_items`, dan `sale_payments` (blok B belum ditulis); skrip owner A3 sampai A6 dan A17 sudah diperbarui dan dicocokkan di database lokal | Patch 4.5 | Gabungkan dengan butir 30, 35, dan 38 | Belum |
++| 42 | Form produk belum menandai SKU dan satuan yang terkunci; penolakan datang sebagai pesan galat setelah Simpan | Patch 4.5, D127 | Nonaktifkan dua kolom itu bila `is_in_use` benar, dikerjakan bersama layar kasir atau saat form produk disentuh lagi | Ditunda |
++| 43 | `sale_payments` belum punya status; void penjualan (4.7) harus membatalkan pembayarannya (D92) dan mengembalikan stok lewat `StockKind::Void`, dengan urutan kunci yang sama seperti finalisasi (penjualan, gudang dan stok, lalu nomor) | Patch 4.5, D126 | Dibuktikan di 4.7 dengan test void yang sudah dibayar tunai dan dengan kembalian | Ditunda ke 4.7 |
+diff --git a/docs/phase-4-report.md b/docs/phase-4-report.md
+index 03979be..72bc569 100644
+--- a/docs/phase-4-report.md
++++ b/docs/phase-4-report.md
+@@ -15,2 +15,3 @@ ## 1. Patch
+ | 4.4b | Pembayaran pembelian: `purchase_payments` (dicatat untuk pembelian diterima, tanpa kelebihan bayar, dibatalkan satu per satu dengan alasan), status bayar dan sisa tagihan dihitung, kolom bayar dan total hutang di daftar pembelian | 6 test baru; skrip staging A3 sampai A6 dan A17 diperbarui | Menunggu uji pemilik |
++| 4.5 | Penjualan inti, tanpa layar: `sales`, `sale_items`, `sale_payments`, finalisasi atomik lewat `POST /kasir/sales` (JSON), kunci idempotensi, penguncian SKU dan satuan produk | 8 test baru; C6 pada `concurrency-checks.sh` dijalankan di PostgreSQL lokal; skrip staging A3 sampai A6 dan A17 diperbarui | Menunggu uji pemilik (tanpa uji browser) |
+ | 4.4 | Pembelian | | Belum |
+@@ -86,2 +87,13 @@ ## 2. Keputusan (disetujui pemilik, 19 Desember 2026)
+ 
++- **D119** (4.5) Tabel `sales` (nomor `SAL-<tahun>-<6 digit>`, outlet, gudang sumber, member opsional, kasir, total, status `completed` atau `voided`, kunci idempotensi), `sale_items` (salinan SKU, nama, satuan, jumlah, harga satuan, jumlah harga baris), dan `sale_payments` (satu baris per penjualan). Tabel biasa ber-RLS: status berubah saat void (4.7).
++- **D120** (4.5) Finalisasi atomik dalam satu transaksi: stok dikurangi lewat buku besar (jenis `Sale`), dokumen, item, pembayaran, dan audit disimpan bersama. Satu baris yang kekurangan stok menggagalkan seluruh penjualan; stok negatif ditolak. Penjualan tidak punya draf.
++- **D121** (4.5) Harga selalu dari server: klien hanya mengirim produk dan jumlah; harga jual produk saat itu disimpan sebagai salinan. Produk berharga jual 0 ditolak. Tanpa diskon, pajak, dan biaya tambahan (D99); jumlah harga baris dibulatkan setengah naik (D111); total harus lebih dari nol.
++- **D122** (4.5) Kunci idempotensi 16 sampai 64 karakter (huruf, angka, `-`, `_`), unik per tenant. Pengiriman ulang oleh pengguna yang sama mengembalikan penjualan yang sama (`replayed: true`) tanpa mengurangi stok lagi; pengguna lain dengan kunci itu ditolak (409). Dua permintaan serentak dengan kunci sama bergantian lewat kunci penasihat transaksi (`pg_advisory_xact_lock`), dibuktikan di C6.
++- **D123** (4.5) Gudang sumber = gudang default outlet. Admin boleh menjual di semua outlet aktif; kasir hanya di outlet yang ditugaskan (403 di luar itu). Outlet tidak aktif atau tanpa gudang default aktif ditolak.
++- **D124** (4.5) Isi penjualan: 1 sampai 100 baris, produk aktif tanpa kembar, jumlah > 0 (3 desimal, maks. 1.000.000), member opsional dan aktif (tanpa poin).
++- **D125** (4.5) Pembayaran lunas saat transaksi, tanpa piutang. Cara bayar dari `PAYMENT_METHODS`. Untuk tunai, klien boleh mengirim uang diterima (tidak kurang dari total); kembalian dihitung dan disimpan, dan database menolak uang diterima untuk cara bayar selain tunai.
++- **D126** (4.5) Urutan kunci: kunci idempotensi, gudang dan stok menurut id, lalu nomor dokumen paling akhir. Id penjualan dipesan lebih dulu dari urutan tabel agar setiap mutasi stok bisa menunjuk dokumennya, sedangkan nomor (yang mengunci penghitung) diambil sesudah kunci stok.
++- **D127** (4.5) SKU dan satuan produk terkunci begitu produk muncul di pembelian (termasuk draf), penjualan, penyesuaian stok, atau mutasi stok (butir 14, D95). Nama, kategori, dan harga tetap bisa diubah karena penjualan menyimpan salinannya.
++- **D128** (4.5) Admin dan kasir menjual lewat `POST /kasir/sales` (JSON) di grup `Needs::Operations`. Belum ada halaman: layar kasir di 4.6, daftar dan void di 4.7 (D101).
++
+ ## 3. Temuan patch 4.1
+@@ -122,5 +134,13 @@ ## 3d. Temuan patch 4.4b
+ 
++## 3e. Temuan patch 4.5
++
++- **Id dipesan sebelum nomor:** mutasi stok perlu `document_id`, tetapi nomor tidak boleh diambil sebelum kunci stok (dua penjualan bisa saling menunggu: satu memegang penghitung dan menunggu stok, satu memegang stok dan menunggu penghitung). Karena itu id diambil dari `nextval(pg_get_serial_sequence('sales','id'))`, stok diposting, lalu nomor diambil dan baris disimpan dengan id itu. Bila transaksi gagal, id hangus (lubang pada id, bukan pada nomor).
++- **Kunci penasihat untuk kunci idempotensi:** tanpanya dua permintaan serentak sama-sama tidak menemukan penjualan lama, lalu yang kedua gagal di indeks unik (500). C6b menunjukkan perilaku tanpa kunci (sesi B melihat 0, lalu INSERT-nya gagal dengan `sales_tenant_id_idempotency_key_unique`); C6 menunjukkan perilaku dengan kunci (sesi B menunggu, lalu melihat 1).
++- **Penjualan gagal tidak memakai nomor:** satu baris kekurangan stok mengembalikan seluruh transaksi; penjualan berikutnya mendapat `...000001`.
++- **Penguncian SKU mencakup draf pembelian:** produk di `purchase_items` (bahkan draf) tidak bisa berganti SKU atau satuan; cabang `sale_items` pada pemeriksaan praktis tumpang tindih dengan mutasi stok, karena setiap penjualan membuat mutasi.
++- **Skrip staging pemilik** diperbarui lagi dan dicocokkan di database lokal: 23 tabel ber-RLS, 25 kebijakan, 18 tabel hak penuh, 26 kunci gabungan; belum dijalankan di staging pemilik.
++
+ ## 4. Belum terbukti
+ 
+-Lihat `docs/final-test-checklist.md` butir 24 sampai 27 (ditambahkan di patch 4.0) dan butir 29 sampai 32 (patch 4.3) butir 33 sampai 36 (patch 4.4), dan butir 37 sampai 39 (patch 4.4b).
++Lihat `docs/final-test-checklist.md` butir 24 sampai 27 (ditambahkan di patch 4.0) dan butir 29 sampai 32 (patch 4.3) butir 33 sampai 36 (patch 4.4), dan butir 37 sampai 39 (patch 4.4b), dan butir 40 sampai 43 (patch 4.5).
+ 
+diff --git a/docs/staging-checks-owner.sql b/docs/staging-checks-owner.sql
+index 3378503..cb7df1a 100644
+--- a/docs/staging-checks-owner.sql
++++ b/docs/staging-checks-owner.sql
+@@ -17,3 +17,3 @@ where g.rolname = 'empatra_app';
+ 
+-\echo '== A3 tabel dengan RLS (harapan: 20 baris, semuanya rls=t force=t: audit_logs, categories, expense_categories, expenses, members, outlets, product_price_changes, products, purchase_items, purchase_payments, purchases, stock_adjustment_items, stock_adjustments, stock_movements, stocks, suppliers, tenant_counters, units, user_outlets, warehouses)'
++\echo '== A3 tabel dengan RLS (harapan: 23 baris, semuanya rls=t force=t: audit_logs, categories, expense_categories, expenses, members, outlets, product_price_changes, products, purchase_items, purchase_payments, purchases, sale_items, sale_payments, sales, stock_adjustment_items, stock_adjustments, stock_movements, stocks, suppliers, tenant_counters, units, user_outlets, warehouses)'
+ select relname, relrowsecurity as rls, relforcerowsecurity as force
+@@ -23,6 +23,6 @@ order by relname;
+ 
+-\echo '== A4 kebijakan (harapan: 22 baris: tiga kebijakan audit_logs (audit_logs_insert INSERT, audit_logs_platform_select SELECT, audit_logs_select SELECT) dan tenant_isolation ALL pada sembilan belas tabel bisnis)'
++\echo '== A4 kebijakan (harapan: 25 baris: tiga kebijakan audit_logs (audit_logs_insert INSERT, audit_logs_platform_select SELECT, audit_logs_select SELECT) dan tenant_isolation ALL pada dua puluh dua tabel bisnis)'
+ select tablename, policyname, cmd from pg_policies order by tablename, policyname;
+ 
+-\echo '== A5 hak empatra_app (harapan: audit_logs, product_price_changes, stock_movements, stock_adjustments dan stock_adjustment_items hanya INSERT,SELECT; lima belas tabel bisnis lain, termasuk stocks, expenses, expense_categories, purchases, purchase_items dan purchase_payments, DELETE,INSERT,SELECT,UPDATE; tidak ada tabel lain, terutama bukan users atau tabel platform)'
++\echo '== A5 hak empatra_app (harapan: audit_logs, product_price_changes, stock_movements, stock_adjustments dan stock_adjustment_items hanya INSERT,SELECT; delapan belas tabel bisnis lain, termasuk stocks, expenses, expense_categories, purchases, purchase_items, purchase_payments, sales, sale_items dan sale_payments, DELETE,INSERT,SELECT,UPDATE; tidak ada tabel lain, terutama bukan users atau tabel platform)'
+ select table_name, string_agg(privilege_type, ',' order by privilege_type) as privileges
+@@ -37,3 +37,3 @@ where grantee = 'empatra_runtime' and table_name in
+   ('audit_logs','users','tenants','plans','subscriptions','invoices','invoice_counters','platform_payments','platform_settings','jobs','failed_jobs','sessions','cache',
+-   'outlets','warehouses','categories','units','products','product_price_changes','stocks','stock_movements','stock_adjustments','stock_adjustment_items','tenant_counters','suppliers','members','user_outlets','expense_categories','expenses','purchases','purchase_items','purchase_payments')
++   'outlets','warehouses','categories','units','products','product_price_changes','stocks','stock_movements','stock_adjustments','stock_adjustment_items','tenant_counters','suppliers','members','user_outlets','expense_categories','expenses','purchases','purchase_items','purchase_payments','sales','sale_items','sale_payments')
+ group by table_name order by table_name;
+@@ -85,3 +85,3 @@ select indexname from pg_indexes where schemaname = 'public' and indexname like
+ 
+-\echo '== A17 kunci asing gabungan dua kolom (harapan: dua puluh baris: expenses>expense_categories, expenses>outlets, outlets>warehouses, product_price_changes>products, products>categories, products>units, purchase_items>products, purchase_items>purchases, purchase_payments>purchases, purchases>suppliers, purchases>warehouses, stock_adjustment_items>products, stock_adjustment_items>stock_adjustments, stock_adjustments>warehouses, stock_movements>products, stock_movements>warehouses, stocks>products, stocks>warehouses, user_outlets>outlets, user_outlets>users)'
++\echo '== A17 kunci asing gabungan dua kolom (harapan: dua puluh enam baris: expenses>expense_categories, expenses>outlets, outlets>warehouses, product_price_changes>products, products>categories, products>units, purchase_items>products, purchase_items>purchases, purchase_payments>purchases, purchases>suppliers, purchases>warehouses, sale_items>products, sale_items>sales, sale_payments>sales, sales>members, sales>outlets, sales>warehouses, stock_adjustment_items>products, stock_adjustment_items>stock_adjustments, stock_adjustments>warehouses, stock_movements>products, stock_movements>warehouses, stocks>products, stocks>warehouses, user_outlets>outlets, user_outlets>users)'
+ select conrelid::regclass as child, confrelid::regclass as parent
+diff --git a/src/actions/mod.rs b/src/actions/mod.rs
+index 1ce5367..572ddbb 100644
+--- a/src/actions/mod.rs
++++ b/src/actions/mod.rs
+@@ -18,2 +18,3 @@
+ mod review_payment;
++mod sales;
+ mod start_trial;
+@@ -55,2 +56,3 @@
+ pub use review_payment::{ReviewPaymentError, approve_payment, reject_payment};
++pub use sales::{SaleError, SaleInput, SaleLine, SaleOutcome, create_sale};
+ pub use start_trial::{StartTrialError, start_trial};
+diff --git a/src/actions/numbered_code.rs b/src/actions/numbered_code.rs
+index a8db5b2..98af099 100644
+--- a/src/actions/numbered_code.rs
++++ b/src/actions/numbered_code.rs
+@@ -65,2 +65,3 @@ pub(crate) enum Document {
+     Purchase,
++    Sale,
+ }
+@@ -73,2 +74,3 @@ fn name(self) -> &'static str {
+             Self::Purchase => "purchase",
++            Self::Sale => "sale",
+         }
+@@ -81,2 +83,3 @@ fn prefix(self) -> &'static str {
+             Self::Purchase => "PUR",
++            Self::Sale => "SAL",
+         }
+diff --git a/src/actions/products.rs b/src/actions/products.rs
+index 1bbd8d7..2e761c0 100644
+--- a/src/actions/products.rs
++++ b/src/actions/products.rs
+@@ -27,2 +27,5 @@ pub enum ProductError {
+     UnitUnavailable,
++    #[error("Kode produk dan satuan tidak bisa diubah karena produk ini sudah dipakai transaksi.")]
++    #[status(422)]
++    IdentityLocked,
+ }
+@@ -33,2 +36,19 @@ fn active_tenant() -> laravel::Result<u64> {
+ 
++/// Whether the product appears in any purchase, sale, stock adjustment or stock movement. From then on its SKU and
++/// unit are fixed (D95): the history refers to them, and a unit that changes under old quantities changes what
++/// they mean. Name, category and prices stay editable because sales keep their own copy. Run inside `within_tenant`.
++async fn is_in_use(product_id: u64) -> laravel::Result<bool> {
++    let id = product_id as i64;
++
++    Ok(db::query!(
++        "SELECT (EXISTS (SELECT 1 FROM purchase_items WHERE product_id = {id}) \
++              OR EXISTS (SELECT 1 FROM sale_items WHERE product_id = {id}) \
++              OR EXISTS (SELECT 1 FROM stock_adjustment_items WHERE product_id = {id}) \
++              OR EXISTS (SELECT 1 FROM stock_movements WHERE product_id = {id}))"
++    )
++    .scalar::<bool>()
++    .await?
++    .unwrap_or(false))
++}
++
+ async fn ensure_free(details: &ProductDetails, except: Option<u64>) -> laravel::Result<()> {
+@@ -153,2 +173,6 @@ pub async fn update_product(actor: &User, id: u64, details: ProductDetails) -> l
+ 
++            if (details.sku != product.sku || details.unit_id != product.unit_id) && is_in_use(product.id).await? {
++                return Err(ProductError::IdentityLocked.into());
++            }
++
+             let old = (product.buy_price.clone(), product.sell_price.clone());
+diff --git a/src/actions/purchases.rs b/src/actions/purchases.rs
+index bea96b5..92e48f2 100644
+--- a/src/actions/purchases.rs
++++ b/src/actions/purchases.rs
+@@ -15,3 +15,3 @@
+ /// The largest amount a `numeric(14,2)` column holds.
+-const MAX_AMOUNT: &str = "999999999999.99";
++pub(super) const MAX_AMOUNT: &str = "999999999999.99";
+ 
+@@ -79,3 +79,3 @@ struct PricedLine {
+ /// rule is written out: cut, then add a cent when what was cut off is half a cent or more.
+-fn round_money(amount: &Decimal) -> Decimal {
++pub(super) fn round_money(amount: &Decimal) -> Decimal {
+     let cut = amount.with_scale(2);
+diff --git a/src/actions/sales.rs b/src/actions/sales.rs
+new file mode 100644
+index 0000000..428688f
+--- /dev/null
++++ b/src/actions/sales.rs
+@@ -0,0 +1,323 @@
++use laravel::db;
++use laravel::errors::Status;
++use laravel::model::create;
++use laravel::numeric::Decimal;
++use serde_json::json;
++
++use super::numbered_code::{Document, next_document_number};
++use super::payment_methods::PAYMENT_METHODS;
++use super::purchases::{MAX_AMOUNT, round_money};
++use super::stock_ledger::{StockChange, StockKind, post_stock_changes};
++use crate::models::{
++    AuditLog, Member, Outlet, Product, Role, Sale, SaleItem, SalePayment, Unit, User, UserOutlet, Warehouse,
++    current_tenant_id, within_tenant,
++};
++
++#[derive(Debug, thiserror::Error, Status)]
++pub enum SaleError {
++    #[error("Kunci transaksi tidak valid.")]
++    #[status(422)]
++    InvalidKey,
++    #[error("Kunci transaksi ini sudah dipakai oleh transaksi lain.")]
++    #[status(409)]
++    KeyInUse,
++    #[error("Penjualan harus berisi minimal satu produk.")]
++    #[status(422)]
++    NoLines,
++    #[error("Produk yang sama tidak boleh muncul dua kali dalam satu penjualan.")]
++    #[status(422)]
++    DuplicateProduct,
++    #[error("Jumlah harus lebih dari nol.")]
++    #[status(422)]
++    QuantityNotPositive,
++    #[error("Jumlah maksimal tiga angka di belakang koma.")]
++    #[status(422)]
++    QuantityTooPrecise,
++    #[error("Cara bayar tidak dikenal.")]
++    #[status(422)]
++    UnknownMethod,
++    #[error("Uang diterima hanya dicatat untuk pembayaran tunai.")]
++    #[status(422)]
++    TenderedNotCash,
++    #[error("Uang diterima kurang dari total.")]
++    #[status(422)]
++    TenderedShort,
++    #[error("Uang diterima maksimal dua angka di belakang koma.")]
++    #[status(422)]
++    TenderedTooPrecise,
++    #[error("Outlet tidak ditemukan atau sudah tidak aktif.")]
++    #[status(422)]
++    OutletUnavailable,
++    #[error("Anda tidak ditugaskan di outlet ini.")]
++    #[status(403)]
++    OutletNotAssigned,
++    #[error("Outlet ini belum punya gudang default yang aktif.")]
++    #[status(422)]
++    NoWarehouse,
++    #[error("Member tidak ditemukan atau sudah tidak aktif.")]
++    #[status(422)]
++    MemberUnavailable,
++    #[error("Ada produk yang tidak ditemukan atau sudah tidak aktif.")]
++    #[status(422)]
++    ProductUnavailable,
++    #[error("Harga jual {product} belum diisi.")]
++    #[status(422)]
++    NoPrice { product: String },
++    #[error("Total penjualan harus lebih dari nol.")]
++    #[status(422)]
++    TotalNotPositive,
++    #[error("Total penjualan terlalu besar.")]
++    #[status(422)]
++    TooLarge,
++}
++
++pub struct SaleLine {
++    pub product_id: u64,
++    pub quantity: Decimal,
++}
++
++pub struct SaleInput {
++    pub outlet_id: u64,
++    pub member_id: Option<u64>,
++    /// Chosen by the client for each attempt to sell; the same key never sells twice.
++    pub idempotency_key: String,
++    pub payment_method: String,
++    /// The money received, for cash only.
++    pub tendered: Option<Decimal>,
++    pub lines: Vec<SaleLine>,
++}
++
++pub struct SaleOutcome {
++    pub sale: Sale,
++    pub payment: SalePayment,
++    /// True when the key had been used by this same user already, and the sale returned is the earlier one.
++    pub replayed: bool,
++}
++
++fn valid_key(key: &str) -> bool {
++    (16..=64).contains(&key.len()) && key.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
++}
++
++/// Completes a sale: takes the stock out of the outlet's default warehouse, saves the document with the prices and
++/// product details as they are now, records the payment (paid in full), and writes the audit entry, all in one
++/// transaction. If any line lacks stock the whole sale is refused and nothing changes (D90).
++///
++/// Prices come from the products here, never from the caller. Locks are taken in the order: the key, the warehouse
++/// and stock rows (in `post_stock_changes`), then the document number last. The sale's id is reserved before the
++/// stock moves, so each movement can point at its document, while the number, which locks a counter, is taken only
++/// after the stock locks (taking it earlier could deadlock two sales).
++pub async fn create_sale(actor: &User, input: SaleInput) -> laravel::Result<SaleOutcome> {
++    if !valid_key(&input.idempotency_key) {
++        return Err(SaleError::InvalidKey.into());
++    }
++    if input.lines.is_empty() {
++        return Err(SaleError::NoLines.into());
++    }
++    let mut product_ids: Vec<u64> = input.lines.iter().map(|line| line.product_id).collect();
++    product_ids.sort_unstable();
++    product_ids.dedup();
++    if product_ids.len() != input.lines.len() {
++        return Err(SaleError::DuplicateProduct.into());
++    }
++    let zero = Decimal::from(0);
++    for line in &input.lines {
++        if line.quantity <= zero {
++            return Err(SaleError::QuantityNotPositive.into());
++        }
++        if line.quantity.with_scale(3) != line.quantity {
++            return Err(SaleError::QuantityTooPrecise.into());
++        }
++    }
++    if !PAYMENT_METHODS.contains(&input.payment_method.as_str()) {
++        return Err(SaleError::UnknownMethod.into());
++    }
++    if let Some(tendered) = &input.tendered {
++        if input.payment_method != "cash" {
++            return Err(SaleError::TenderedNotCash.into());
++        }
++        if tendered.with_scale(2) != *tendered {
++            return Err(SaleError::TenderedTooPrecise.into());
++        }
++    }
++    let tenant_id = current_tenant_id().ok_or_else(|| laravel::Error::msg("there is no active tenant"))?;
++
++    within_tenant(async || {
++        // Two requests with one key take turns here, so the second finds the sale the first made.
++        let lock_name = format!("sale:{tenant_id}:{}", input.idempotency_key);
++        db::query!("SELECT pg_advisory_xact_lock(hashtext({lock_name}))")
++            .statement()
++            .await?;
++
++        let earlier = Sale::query()
++            .filter(Sale::idempotency_key.eq(input.idempotency_key.as_str()))
++            .first()
++            .await?;
++        if let Some(sale) = earlier {
++            if sale.created_by_id != Some(actor.id) {
++                return Err(SaleError::KeyInUse.into());
++            }
++            let payment = SalePayment::query()
++                .filter(SalePayment::sale_id.eq(sale.id))
++                .first()
++                .await?
++                .ok_or_else(|| laravel::Error::msg("a sale has no payment"))?;
++
++            return Ok(SaleOutcome {
++                sale,
++                payment,
++                replayed: true,
++            });
++        }
++
++        let outlet = Outlet::find(input.outlet_id)
++            .await?
++            .filter(|outlet| outlet.is_active)
++            .ok_or(SaleError::OutletUnavailable)?;
++        if actor.role != Role::TenantAdmin {
++            let assigned = UserOutlet::query()
++                .filter(UserOutlet::user_id.eq(actor.id))
++                .filter(UserOutlet::outlet_id.eq(outlet.id))
++                .exists()
++                .await?;
++            if !assigned {
++                return Err(SaleError::OutletNotAssigned.into());
++            }
++        }
++        let warehouse_id = outlet.default_warehouse_id.ok_or(SaleError::NoWarehouse)?;
++        Warehouse::find(warehouse_id)
++            .await?
++            .filter(|warehouse| warehouse.is_active)
++            .ok_or(SaleError::NoWarehouse)?;
++        if let Some(member_id) = input.member_id {
++            Member::find(member_id)
++                .await?
++                .filter(|member| member.is_active)
++                .ok_or(SaleError::MemberUnavailable)?;
++        }
++
++        let products = Product::query()
++            .filter(Product::id.is_in(product_ids.clone()))
++            .filter(Product::is_active.eq(true))
++            .get()
++            .await?;
++        if products.len() != input.lines.len() {
++            return Err(SaleError::ProductUnavailable.into());
++        }
++        let unit_ids: Vec<u64> = products.iter().map(|product| product.unit_id).collect();
++        let units = Unit::query().filter(Unit::id.is_in(unit_ids)).get().await?;
++
++        // Price every line from the product, in the order the caller sent them.
++        let largest: Decimal = MAX_AMOUNT.parse().expect("a valid decimal");
++        let mut total = Decimal::from(0);
++        let mut priced = Vec::with_capacity(input.lines.len());
++        for line in &input.lines {
++            let product = products
++                .iter()
++                .find(|product| product.id == line.product_id)
++                .ok_or(SaleError::ProductUnavailable)?;
++            if product.sell_price <= zero {
++                return Err(SaleError::NoPrice {
++                    product: product.name.clone(),
++                }
++                .into());
++            }
++            let line_total = round_money(&(&line.quantity * &product.sell_price));
++            total += &line_total;
++            if line_total > largest || total > largest {
++                return Err(SaleError::TooLarge.into());
++            }
++            let unit = units
++                .iter()
++                .find(|unit| unit.id == product.unit_id)
++                .map(|unit| unit.abbreviation.clone())
++                .unwrap_or_default();
++            priced.push((product, unit, line, line_total));
++        }
++        if total <= zero {
++            return Err(SaleError::TotalNotPositive.into());
++        }
++        let change = match &input.tendered {
++            Some(tendered) if *tendered < total => return Err(SaleError::TenderedShort.into()),
++            Some(tendered) => Some((tendered - &total).with_scale(2)),
++            None => None,
++        };
++
++        let sale_id = db::query!("SELECT nextval(pg_get_serial_sequence('sales', 'id'))")
++            .scalar::<i64>()
++            .await?
++            .ok_or_else(|| laravel::Error::msg("the sales id sequence gave nothing"))? as u64;
++
++        let changes = priced
++            .iter()
++            .map(|(_, _, line, _)| StockChange {
++                warehouse_id,
++                product_id: line.product_id,
++                quantity_change: -line.quantity.clone(),
++                kind: StockKind::Sale,
++                document_type: Some("sale".to_string()),
++                document_id: Some(sale_id),
++                note: None,
++            })
++            .collect();
++        post_stock_changes(Some(actor.id), changes).await?;
++
++        let number = next_document_number(Document::Sale, tenant_id).await?;
++        let sale = create!(Sale {
++            id: sale_id,
++            tenant_id,
++            number,
++            idempotency_key: input.idempotency_key.clone(),
++            outlet_id: outlet.id,
++            warehouse_id,
++            member_id: input.member_id,
++            total: total.clone(),
++            created_by_id: Some(actor.id),
++        })
++        .await?;
++        for (product, unit, line, line_total) in &priced {
++            create!(SaleItem {
++                tenant_id,
++                sale_id: sale.id,
++                product_id: product.id,
++                sku: product.sku.clone(),
++                name: product.name.clone(),
++                unit: unit.clone(),
++                quantity: line.quantity.clone(),
++                unit_price: product.sell_price.with_scale(2),
++                line_total: line_total.clone(),
++            })
++            .await?;
++        }
++        let payment = create!(SalePayment {
++            tenant_id,
++            sale_id: sale.id,
++            payment_method: input.payment_method.clone(),
++            amount: total.clone(),
++            tendered: input.tendered.clone(),
++            change_given: change,
++        })
++        .await?;
++
++        AuditLog::record(
++            actor,
++            "sale.completed",
++            "sale",
++            sale.id,
++            json!({
++                "number": &sale.number,
++                "outlet_id": sale.outlet_id,
++                "total": sale.total.to_string(),
++                "payment_method": &payment.payment_method,
++                "items": priced.len(),
++            }),
++        )
++        .await?;
++
++        Ok(SaleOutcome {
++            sale,
++            payment,
++            replayed: false,
++        })
++    })
++    .await
++}
+diff --git a/src/http/handlers/mod.rs b/src/http/handlers/mod.rs
+index d549a60..d2fdea9 100644
+--- a/src/http/handlers/mod.rs
++++ b/src/http/handlers/mod.rs
+@@ -26,2 +26,3 @@
+ pub mod purchases;
++pub mod sales;
+ pub mod stock_adjustments;
+diff --git a/src/http/handlers/sales.rs b/src/http/handlers/sales.rs
+new file mode 100644
+index 0000000..04900ee
+--- /dev/null
++++ b/src/http/handlers/sales.rs
+@@ -0,0 +1,79 @@
++//! Selling, for the cashier panel (blueprint 4.3 D). There is no page here yet: the cashier screen (patch 4.6) sends
++//! the sale as JSON and shows what comes back. The prices are never part of the request; the server reads them from
++//! the products.
++
++use laravel::auth::Authenticated;
++use laravel::numeric::Decimal;
++use laravel::prelude::*;
++use laravel::validation::ValidatesRequest;
++use serde_json::json;
++
++use crate::actions::{self, SaleInput, SaleLine};
++use crate::models::{AreaPolicy, User};
++
++#[laravel::input]
++pub struct SaleForm {
++    #[validate(required.message(":Attribute wajib diisi."), min_value(1).message(":Attribute tidak valid."), invalid = ":Attribute tidak valid.", label = "outlet")]
++    outlet_id: u64,
++    #[validate(min_value(1).message(":Attribute tidak valid."), invalid = ":Attribute tidak valid.", label = "member")]
++    member_id: Option<u64>,
++    #[validate(required.message(":Attribute wajib diisi."), min_length(16).message(":Attribute minimal :min karakter."), max_length(64).message(":Attribute maksimal :max karakter."), label = "kunci transaksi")]
++    idempotency_key: String,
++    #[validate(required.message(":Attribute wajib diisi."), one_of("cash", "transfer", "qris", "other").message(":Attribute tidak valid."), label = "cara bayar")]
++    payment_method: String,
++    #[validate(decimal(0, 2).message(":Attribute maksimal 2 angka di belakang koma."), min_value(0.01).message(":Attribute harus lebih dari nol."), max_value(999999999999).message(":Attribute terlalu besar."), invalid = ":Attribute tidak valid.", label = "uang diterima")]
++    tendered: Option<Decimal>,
++    #[validate(required.message("Tambahkan minimal satu produk."), min_items(1).message("Tambahkan minimal satu produk."), max_items(100).message("Maksimal :max produk dalam satu penjualan."))]
++    items: Vec<SaleLineForm>,
++}
++
++#[laravel::input]
++pub struct SaleLineForm {
++    #[validate(required.message(":Attribute wajib diisi."), min_value(1).message(":Attribute tidak valid."), invalid = ":Attribute tidak valid.", label = "produk")]
++    product_id: u64,
++    #[validate(required.message(":Attribute wajib diisi."), decimal(0, 3).message(":Attribute maksimal 3 angka di belakang koma."), min_value(0.001).message(":Attribute harus lebih dari nol."), max_value(1000000).message(":Attribute maksimal :max."), invalid = ":Attribute tidak valid.", label = "jumlah")]
++    quantity: Decimal,
++}
++
++impl ValidatesRequest for SaleForm {
++    async fn authorize(request: &Request) -> laravel::Result<bool> {
++        request.can(AreaPolicy::cashier_panel, ()).await
++    }
++}
++
++pub async fn store(
++    user: Authenticated<User>,
++    Valid(form): Valid<SaleForm>,
++) -> laravel::Result<Json<serde_json::Value>> {
++    user.authorize(AreaPolicy::cashier_panel, ()).await?;
++
++    let outcome = actions::create_sale(
++        &user,
++        SaleInput {
++            outlet_id: form.outlet_id,
++            member_id: form.member_id,
++            idempotency_key: form.idempotency_key,
++            payment_method: form.payment_method,
++            tendered: form.tendered,
++            lines: form
++                .items
++                .into_iter()
++                .map(|line| SaleLine {
++                    product_id: line.product_id,
++                    quantity: line.quantity,
++                })
++                .collect(),
++        },
++    )
++    .await?;
++
++    Ok(Json(json!({
++        "id": outcome.sale.id,
++        "number": &outcome.sale.number,
++        "total": outcome.sale.total.to_string(),
++        "payment_method": &outcome.payment.payment_method,
++        "tendered": outcome.payment.tendered.as_ref().map(|amount| amount.to_string()),
++        "change": outcome.payment.change_given.as_ref().map(|amount| amount.to_string()),
++        "replayed": outcome.replayed,
++    })))
++}
+diff --git a/src/models/mod.rs b/src/models/mod.rs
+index 996be73..c6d8987 100644
+--- a/src/models/mod.rs
++++ b/src/models/mod.rs
+@@ -11,2 +11,3 @@
+ mod purchase;
++mod sale;
+ mod stock;
+@@ -31,2 +32,3 @@
+ pub use purchase::{Purchase, PurchaseItem, PurchasePayment};
++pub use sale::{Sale, SaleItem, SalePayment};
+ pub use stock::{Stock, StockAdjustment, StockAdjustmentItem, StockMovement};
+diff --git a/src/models/sale.rs b/src/models/sale.rs
+new file mode 100644
+index 0000000..aed26c1
+--- /dev/null
++++ b/src/models/sale.rs
+@@ -0,0 +1,49 @@
++use laravel::model::model;
++use laravel::numeric::Decimal;
++use laravel::time::Timestamp;
++
++/// A completed sale (blueprint 4.3 D). Tenant table: read and write it only inside `within_tenant`. Complete from
++/// the moment it is saved; only `status` changes, once, when it is voided.
++#[model]
++pub struct Sale {
++    pub id: u64,
++    pub tenant_id: u64,
++    pub number: String,
++    pub idempotency_key: String,
++    pub outlet_id: u64,
++    pub warehouse_id: u64,
++    pub member_id: Option<u64>,
++    pub total: Decimal,
++    #[default]
++    pub status: String,
++    pub created_by_id: Option<u64>,
++    pub created_at: Timestamp,
++    pub updated_at: Timestamp,
++}
++
++/// One line of a sale, with the product's SKU, name and unit as they were at the time.
++#[model]
++pub struct SaleItem {
++    pub id: u64,
++    pub tenant_id: u64,
++    pub sale_id: u64,
++    pub product_id: u64,
++    pub sku: String,
++    pub name: String,
++    pub unit: String,
++    pub quantity: Decimal,
++    pub unit_price: Decimal,
++    pub line_total: Decimal,
++}
++
++/// How a sale was paid.
++#[model]
++pub struct SalePayment {
++    pub id: u64,
++    pub tenant_id: u64,
++    pub sale_id: u64,
++    pub payment_method: String,
++    pub amount: Decimal,
++    pub tendered: Option<Decimal>,
++    pub change_given: Option<Decimal>,
++}
+diff --git a/src/routes/web.rs b/src/routes/web.rs
+index c77ec91..0da2960 100644
+--- a/src/routes/web.rs
++++ b/src/routes/web.rs
+@@ -8,4 +8,4 @@
+     member_activation, members, outlet_activation, outlets, payments, plans, platform_settings, product_activation,
+-    products, purchase_payments, purchases, stock_adjustments, stocks, supplier_activation, suppliers, tenant_contacts,
+-    tenants, trial_extensions, trials, unit_activation, units, warehouse_activation, warehouses,
++    products, purchase_payments, purchases, sales, stock_adjustments, stocks, supplier_activation, suppliers,
++    tenant_contacts, tenants, trial_extensions, trials, unit_activation, units, warehouse_activation, warehouses,
+ };
+@@ -66,2 +66,3 @@ pub fn routes(route: &mut Router) {
+                 route.get("/kasir", areas::cashier);
++                route.post("/kasir/sales", sales::store);
+                 route.get("/admin/outlets", outlets::index);
+diff --git a/tests/sales.rs b/tests/sales.rs
+new file mode 100644
+index 0000000..4905474
+--- /dev/null
++++ b/tests/sales.rs
+@@ -0,0 +1,728 @@
++use app::actions::{
++    ProductError, SaleInput, SaleLine, StockChange, StockKind, create_sale, post_stock_changes, update_product,
++};
++use app::models::{
++    AuditLog, Member, Outlet, Product, ProductDetails, Sale, SaleItem, SalePayment, Stock, StockMovement, Subscription,
++    Tenant, Unit, User, UserOutlet, Warehouse, within_tenant,
++};
++use laravel::db;
++use laravel::model::create;
++use laravel::numeric::Decimal;
++use laravel::testing::prelude::*;
++use serde_json::json;
++
++struct Shop {
++    tenant: Tenant,
++    admin: User,
++    unit: Unit,
++    warehouse: Warehouse,
++    outlet: Outlet,
++}
++
++async fn shop() -> laravel::Result<Shop> {
++    let tenant = Tenant::factory().create().await?;
++    Subscription::factory()
++        .for_(Subscription::tenant, &tenant)
++        .create()
++        .max_products(None::<i32>)
++        .max_outlets(None::<i32>)
++        .await?;
++    let warehouse = Warehouse::factory()
++        .for_(Warehouse::tenant, &tenant)
++        .create()
++        .code("GD1")
++        .name("Gudang Satu")
++        .await?;
++    let outlet = Outlet::factory()
++        .for_(Outlet::tenant, &tenant)
++        .create()
++        .code("PUSAT")
++        .default_warehouse_id(warehouse.id)
++        .await?;
++
++    Ok(Shop {
++        admin: User::factory().tenant_admin(&tenant).create().await?,
++        unit: Unit::factory()
++            .for_(Unit::tenant, &tenant)
++            .create()
++            .name("Pieces")
++            .abbreviation("pcs")
++            .await?,
++        tenant,
++        warehouse,
++        outlet,
++    })
++}
++
++async fn product_priced(shop: &Shop, sku: &str, price: &str) -> laravel::Result<Product> {
++    Product::factory()
++        .for_(Product::tenant, &shop.tenant)
++        .create()
++        .unit_id(shop.unit.id)
++        .sku(sku)
++        .name(format!("Produk {sku}"))
++        .sell_price(dec(price))
++        .await
++}
++
++/// A product at the factory's selling price of 10,000.
++async fn product_of(shop: &Shop, sku: &str) -> laravel::Result<Product> {
++    product_priced(shop, sku, "10000").await
++}
++
++fn dec(text: &str) -> Decimal {
++    text.parse().unwrap()
++}
++
++fn year_in_jakarta() -> i16 {
++    laravel::now().in_tz("Asia/Jakarta").unwrap().year()
++}
++
++async fn within_tenant_of<T>(tenant: &Tenant, work: impl AsyncFnOnce() -> laravel::Result<T>) -> laravel::Result<T> {
++    laravel::context::add("tenant_id", tenant.id);
++
++    within_tenant(work).await
++}
++
++/// Puts stock in the shop's warehouse, the way an opening balance does.
++async fn seed(shop: &Shop, product: &Product, quantity: &str) -> laravel::Result<()> {
++    db::transaction(async |_| {
++        within_tenant_of(&shop.tenant, async || {
++            post_stock_changes(
++                Some(shop.admin.id),
++                vec![StockChange {
++                    warehouse_id: shop.warehouse.id,
++                    product_id: product.id,
++                    quantity_change: dec(quantity),
++                    kind: StockKind::Opening,
++                    document_type: None,
++                    document_id: None,
++                    note: None,
++                }],
++            )
++            .await
++        })
++        .await
++    })
++    .await?;
++
++    Ok(())
++}
++
++async fn stock_of(shop: &Shop, product: &Product) -> laravel::Result<Option<String>> {
++    within_tenant_of(&shop.tenant, async || {
++        Ok(Stock::query()
++            .filter(Stock::warehouse_id.eq(shop.warehouse.id) & Stock::product_id.eq(product.id))
++            .first()
++            .await?
++            .map(|stock| stock.quantity.to_string()))
++    })
++    .await
++}
++
++async fn sale_count(tenant: &Tenant) -> laravel::Result<u64> {
++    within_tenant_of(tenant, async || Sale::query().count().await).await
++}
++
++async fn movement_count(tenant: &Tenant) -> laravel::Result<u64> {
++    within_tenant_of(tenant, async || StockMovement::query().count().await).await
++}
++
++fn body(shop: &Shop, key: &str, items: &[(&Product, &str)]) -> serde_json::Value {
++    json!({
++        "outlet_id": shop.outlet.id,
++        "idempotency_key": key,
++        "payment_method": "cash",
++        "items": items
++            .iter()
++            .map(|(product, quantity)| json!({ "product_id": product.id, "quantity": quantity }))
++            .collect::<Vec<_>>(),
++    })
++}
++
++fn key(n: u32) -> String {
++    format!("test-key-{n:012}")
++}
++
++#[laravel::test]
++async fn a_sale_takes_the_stock_saves_a_snapshot_and_returns_the_receipt(app: Application) -> laravel::Result<()> {
++    let shop = shop().await?;
++    let first = product_of(&shop, "A1").await?;
++    let second = product_priced(&shop, "B1", "2500.50").await?;
++    seed(&shop, &first, "10").await?;
++    seed(&shop, &second, "5").await?;
++
++    let mut sale = body(&shop, &key(1), &[(&first, "2"), (&second, "1.5")]);
++    sale["tendered"] = json!("100000");
++    // A price in the request is ignored: the server reads it from the product.
++    sale["items"][0]["unit_price"] = json!("1");
++    let response = app.post("/kasir/sales").acting_as(&shop.admin).json(sale).await;
++    response
++        .assert_ok()
++        .assert_json_path("number", format!("SAL-{}-000001", year_in_jakarta()))
++        .assert_json_path("total", "23750.75")
++        .assert_json_path("payment_method", "cash")
++        .assert_json_path("tendered", "100000.00")
++        .assert_json_path("change", "76249.25")
++        .assert_json_path("replayed", false);
++
++    assert_eq!(stock_of(&shop, &first).await?.as_deref(), Some("8.000"));
++    assert_eq!(stock_of(&shop, &second).await?.as_deref(), Some("3.500"));
++
++    let (sale, items, payment, movements, entries) = within_tenant_of(&shop.tenant, async || {
++        let sale = Sale::query()
++            .first()
++            .await?
++            .ok_or_else(|| laravel::Error::msg("no sale"))?;
++        let items = SaleItem::query().order_by(SaleItem::id.asc()).get().await?;
++        let payment = SalePayment::query()
++            .first()
++            .await?
++            .ok_or_else(|| laravel::Error::msg("no payment"))?;
++        let movements = StockMovement::query()
++            .filter(StockMovement::kind.eq("sale"))
++            .order_by(StockMovement::id.asc())
++            .get()
++            .await?;
++        let entries = AuditLog::query()
++            .filter(AuditLog::subject_type.eq("sale"))
++            .get()
++            .await?;
++
++        Ok((sale, items, payment, movements, entries))
++    })
++    .await?;
++    assert_eq!(sale.status, "completed");
++    assert_eq!(sale.outlet_id, shop.outlet.id);
++    assert_eq!(sale.warehouse_id, shop.warehouse.id);
++    assert_eq!(sale.created_by_id, Some(shop.admin.id));
++    assert_eq!(items.len(), 2);
++    assert_eq!(
++        (items[0].sku.as_str(), items[0].name.as_str(), items[0].unit.as_str()),
++        ("A1", "Produk A1", "pcs")
++    );
++    assert_eq!(items[0].unit_price.to_string(), "10000.00");
++    assert_eq!(items[0].line_total.to_string(), "20000.00");
++    assert_eq!(items[1].line_total.to_string(), "3750.75");
++    assert_eq!(payment.amount.to_string(), "23750.75");
++    assert_eq!(movements.len(), 2);
++    assert_eq!(movements[0].document_type.as_deref(), Some("sale"));
++    assert_eq!(movements[0].document_id, Some(sale.id));
++    assert_eq!(movements[0].quantity_change.to_string(), "-2.000");
++    assert_eq!(entries.len(), 1);
++    assert_eq!(entries[0].action, "sale.completed");
++
++    // The receipt keeps what it said: a rename and a new price later change nothing in it.
++    laravel::context::add("tenant_id", shop.tenant.id);
++    update_product(
++        &shop.admin,
++        first.id,
++        ProductDetails {
++            sku: "A1".to_string(),
++            barcode: None,
++            name: "Nama baru".to_string(),
++            description: None,
++            category_id: None,
++            unit_id: shop.unit.id,
++            buy_price: dec("8000"),
++            sell_price: dec("99999"),
++            min_stock: dec("0"),
++        },
++    )
++    .await?;
++    let kept = within_tenant_of(&shop.tenant, async || {
++        SaleItem::query().order_by(SaleItem::id.asc()).get().await
++    })
++    .await?;
++    assert_eq!(kept[0].name, "Produk A1");
++    assert_eq!(kept[0].unit_price.to_string(), "10000.00");
++
++    Ok(())
++}
++
++#[laravel::test]
++async fn the_same_key_never_sells_twice_and_another_user_cannot_take_it(app: Application) -> laravel::Result<()> {
++    let shop = shop().await?;
++    let colleague = User::factory().tenant_admin(&shop.tenant).create().await?;
++    let product = product_of(&shop, "A1").await?;
++    seed(&shop, &product, "10").await?;
++    let sale = body(&shop, &key(1), &[(&product, "2")]);
++
++    let first = app.post("/kasir/sales").acting_as(&shop.admin).json(sale.clone()).await;
++    first.assert_ok().assert_json_path("replayed", false);
++    let id = first.json()["id"].clone();
++
++    // Sent again (a double click, a dropped connection): the same sale comes back and the stock moves once.
++    app.post("/kasir/sales")
++        .acting_as(&shop.admin)
++        .json(sale.clone())
++        .await
++        .assert_ok()
++        .assert_json_path("replayed", true)
++        .assert_json_path("id", id)
++        .assert_json_path("number", format!("SAL-{}-000001", year_in_jakarta()));
++    assert_eq!(sale_count(&shop.tenant).await?, 1);
++    assert_eq!(stock_of(&shop, &product).await?.as_deref(), Some("8.000"));
++    assert_eq!(movement_count(&shop.tenant).await?, 2);
++
++    // Another user cannot use the key, and a new key is a new sale with the next number.
++    app.post("/kasir/sales")
++        .acting_as(&colleague)
++        .json(sale)
++        .await
++        .assert_status(409);
++    app.post("/kasir/sales")
++        .acting_as(&shop.admin)
++        .json(body(&shop, &key(2), &[(&product, "1")]))
++        .await
++        .assert_ok()
++        .assert_json_path("number", format!("SAL-{}-000002", year_in_jakarta()));
++    assert_eq!(sale_count(&shop.tenant).await?, 2);
++
++    Ok(())
++}
++
++#[laravel::test]
++async fn a_sale_that_lacks_stock_changes_nothing_and_uses_no_number(app: Application) -> laravel::Result<()> {
++    let shop = shop().await?;
++    let first = product_of(&shop, "A1").await?;
++    let second = product_of(&shop, "B1").await?;
++    seed(&shop, &first, "3").await?;
++    seed(&shop, &second, "1").await?;
++    let seeded = movement_count(&shop.tenant).await?;
++
++    // The first line alone is fine; the second asks for more than there is. Nothing of the sale stays.
++    let refused = app
++        .post("/kasir/sales")
++        .acting_as(&shop.admin)
++        .json(body(&shop, &key(1), &[(&first, "2"), (&second, "5")]))
++        .await;
++    refused.assert_status(422);
++    assert!(refused.json()["message"].as_str().unwrap_or_default().contains("Stok"));
++    assert_eq!(sale_count(&shop.tenant).await?, 0);
++    assert_eq!(movement_count(&shop.tenant).await?, seeded);
++    assert_eq!(stock_of(&shop, &first).await?.as_deref(), Some("3.000"));
++    assert_eq!(stock_of(&shop, &second).await?.as_deref(), Some("1.000"));
++
++    // Exactly what is left can be sold, and then nothing more: the balance never goes below zero. The refused
++    // sale used no number.
++    app.post("/kasir/sales")
++        .acting_as(&shop.admin)
++        .json(body(&shop, &key(2), &[(&first, "3")]))
++        .await
++        .assert_ok()
++        .assert_json_path("number", format!("SAL-{}-000001", year_in_jakarta()));
++    assert_eq!(stock_of(&shop, &first).await?.as_deref(), Some("0.000"));
++    app.post("/kasir/sales")
++        .acting_as(&shop.admin)
++        .json(body(&shop, &key(3), &[(&first, "0.001")]))
++        .await
++        .assert_status(422);
++    assert_eq!(stock_of(&shop, &first).await?.as_deref(), Some("0.000"));
++
++    Ok(())
++}
++
++#[laravel::test]
++async fn the_form_refuses_what_makes_no_sense(app: Application) -> laravel::Result<()> {
++    let shop = shop().await?;
++    let other = self::shop().await?;
++    let product = product_of(&shop, "A1").await?;
++    seed(&shop, &product, "10").await?;
++    let closed = Product::factory()
++        .for_(Product::tenant, &shop.tenant)
++        .inactive()
++        .create()
++        .unit_id(shop.unit.id)
++        .sku("OLD")
++        .await?;
++    let free = product_priced(&shop, "FREE", "0").await?;
++    let huge = product_priced(&shop, "HUGE", "1000000000").await?;
++    let foreign = product_of(&other, "Z1").await?;
++    let member = Member::factory()
++        .for_(Member::tenant, &shop.tenant)
++        .create()
++        .is_active(false)
++        .await?;
++    let foreign_member = Member::factory().for_(Member::tenant, &other.tenant).create().await?;
++    let closed_outlet = Outlet::factory()
++        .for_(Outlet::tenant, &shop.tenant)
++        .inactive()
++        .create()
++        .code("TUTUP")
++        .default_warehouse_id(shop.warehouse.id)
++        .await?;
++    let no_warehouse = Outlet::factory()
++        .for_(Outlet::tenant, &shop.tenant)
++        .create()
++        .code("TANPA")
++        .await?;
++    let closed_warehouse = Warehouse::factory()
++        .for_(Warehouse::tenant, &shop.tenant)
++        .inactive()
++        .create()
++        .code("GD2")
++        .await?;
++    let outlet_closed_warehouse = Outlet::factory()
++        .for_(Outlet::tenant, &shop.tenant)
++        .create()
++        .code("GDTUTUP")
++        .default_warehouse_id(closed_warehouse.id)
++        .await?;
++    let counter = std::cell::Cell::new(10);
++    let post = |changes: serde_json::Value| {
++        counter.set(counter.get() + 1);
++        let mut data = body(&shop, &key(counter.get()), &[(&product, "1")]);
++        for (field, value) in changes.as_object().unwrap() {
++            data[field] = value.clone();
++        }
++
++        app.post("/kasir/sales").acting_as(&shop.admin).json(data)
++    };
++    let line = |changes: serde_json::Value| {
++        let mut one = json!({ "product_id": product.id, "quantity": "1" });
++        for (field, value) in changes.as_object().unwrap() {
++            one[field] = value.clone();
++        }
++
++        json!({ "items": [one] })
++    };
++
++    for changes in [
++        json!({ "idempotency_key": "short" }),
++        json!({ "idempotency_key": "has a space in it, 20+" }),
++        json!({ "items": [] }),
++        json!({ "items": [{ "product_id": product.id, "quantity": "1" }, { "product_id": product.id, "quantity": "2" }] }),
++        line(json!({ "quantity": "0" })),
++        line(json!({ "quantity": "-1" })),
++        line(json!({ "quantity": "1.0001" })),
++        line(json!({ "quantity": null })),
++        line(json!({ "product_id": closed.id })),
++        line(json!({ "product_id": foreign.id })),
++        line(json!({ "product_id": free.id })),
++        // The largest quantity of a product at a very high price is more than the column holds.
++        line(json!({ "product_id": huge.id, "quantity": "1000000" })),
++        json!({ "payment_method": "kartu" }),
++        json!({ "payment_method": "transfer", "tendered": "10000" }),
++        json!({ "tendered": "9999.99" }),
++        json!({ "tendered": "10000.001" }),
++        json!({ "outlet_id": other.outlet.id }),
++        json!({ "outlet_id": closed_outlet.id }),
++        json!({ "outlet_id": no_warehouse.id }),
++        json!({ "outlet_id": outlet_closed_warehouse.id }),
++        json!({ "member_id": member.id }),
++        json!({ "member_id": foreign_member.id }),
++    ] {
++        post(changes.clone()).await.assert_status(422);
++    }
++    assert_eq!(sale_count(&shop.tenant).await?, 0);
++    assert_eq!(stock_of(&shop, &product).await?.as_deref(), Some("10.000"));
++
++    // Control: the same request with nothing wrong goes through, and exact money for cash is fine.
++    post(json!({ "tendered": "10000" }))
++        .await
++        .assert_ok()
++        .assert_json_path("change", "0.00");
++    assert_eq!(sale_count(&shop.tenant).await?, 1);
++
++    Ok(())
++}
++
++#[laravel::test]
++async fn a_cashier_sells_only_at_assigned_outlets(app: Application) -> laravel::Result<()> {
++    let shop = shop().await?;
++    let cashier = User::factory().cashier(&shop.tenant).create().await?;
++    let elsewhere = Outlet::factory()
++        .for_(Outlet::tenant, &shop.tenant)
++        .create()
++        .code("LAIN")
++        .default_warehouse_id(shop.warehouse.id)
++        .await?;
++    let product = product_of(&shop, "A1").await?;
++    seed(&shop, &product, "10").await?;
++
++    // Nothing assigned yet: refused. Then assigned to the first outlet only.
++    app.post("/kasir/sales")
++        .acting_as(&cashier)
++        .json(body(&shop, &key(1), &[(&product, "1")]))
++        .await
++        .assert_status(403);
++    within_tenant_of(&shop.tenant, async || {
++        create!(UserOutlet {
++            tenant_id: shop.tenant.id,
++            user_id: cashier.id,
++            outlet_id: shop.outlet.id,
++        })
++        .await
++    })
++    .await?;
++    app.post("/kasir/sales")
++        .acting_as(&cashier)
++        .json(body(&shop, &key(2), &[(&product, "1")]))
++        .await
++        .assert_ok();
++    let mut other_outlet = body(&shop, &key(3), &[(&product, "1")]);
++    other_outlet["outlet_id"] = json!(elsewhere.id);
++    app.post("/kasir/sales")
++        .acting_as(&cashier)
++        .json(other_outlet.clone())
++        .await
++        .assert_status(403);
++    // The admin may sell at any active outlet.
++    app.post("/kasir/sales")
++        .acting_as(&shop.admin)
++        .json(other_outlet)
++        .await
++        .assert_ok();
++
++    let sales = within_tenant_of(&shop.tenant, async || {
++        Sale::query().order_by(Sale::id.asc()).get().await
++    })
++    .await?;
++    assert_eq!(sales.len(), 2);
++    assert_eq!(sales[0].created_by_id, Some(cashier.id));
++    assert_eq!(stock_of(&shop, &product).await?.as_deref(), Some("8.000"));
++
++    // A request without a login, and a user of another tenant's area, get nothing.
++    app.post("/kasir/sales")
++        .json(body(&shop, &key(4), &[(&product, "1")]))
++        .await
++        .assert_status(401);
++
++    Ok(())
++}
++
++#[laravel::test]
++async fn the_database_refuses_what_the_action_would_refuse(_app: Application) -> laravel::Result<()> {
++    let shop = shop().await?;
++    let other = self::shop().await?;
++    let product = product_of(&shop, "A1").await?;
++    let (tenant_id, outlet_id, warehouse_id, product_id) = (
++        shop.tenant.id as i64,
++        shop.outlet.id as i64,
++        shop.warehouse.id as i64,
++        product.id as i64,
++    );
++    let foreign_outlet = other.outlet.id as i64;
++
++    let sale = |number: &'static str, key: &'static str, total: &'static str, status: &'static str, outlet: i64| {
++        within_tenant_of(&shop.tenant, async move || {
++            db::query!(
++                "INSERT INTO sales (tenant_id, number, idempotency_key, outlet_id, warehouse_id, total, status, created_at, updated_at) \
++                 VALUES ({tenant_id}, {number}, {key}, {outlet}, {warehouse_id}, {total}::numeric, {status}, now(), now())"
++            )
++            .insert()
++            .await
++        })
++    };
++    // Control: a plain sale insert works, so each refusal below is about the one thing it changes.
++    assert!(
++        sale("SAL-1", "key-0000000000001", "100", "completed", outlet_id)
++            .await
++            .is_ok()
++    );
++    assert!(
++        sale("SAL-2", "key-0000000000002", "0", "completed", outlet_id)
++            .await
++            .is_err()
++    );
++    assert!(
++        sale("SAL-3", "key-0000000000003", "100", "done", outlet_id)
++            .await
++            .is_err()
++    );
++    assert!(sale("SAL-4", "short-key", "100", "completed", outlet_id).await.is_err());
++    assert!(
++        sale("SAL-5", "key-0000000000001", "100", "completed", outlet_id)
++            .await
++            .is_err()
++    );
++    assert!(
++        sale("SAL-1", "key-0000000000006", "100", "completed", outlet_id)
++            .await
++            .is_err()
++    );
++    assert!(
++        sale("SAL-7", "key-0000000000007", "100", "completed", foreign_outlet)
++            .await
++            .is_err()
++    );
++
++    let sale_id = within_tenant_of(&shop.tenant, async || {
++        Ok(Sale::query()
++            .first()
++            .await?
++            .map(|sale| sale.id as i64)
++            .unwrap_or_default())
++    })
++    .await?;
++    let item = |quantity: &'static str, price: &'static str| {
++        within_tenant_of(&shop.tenant, async move || {
++            db::query!(
++                "INSERT INTO sale_items (tenant_id, sale_id, product_id, sku, name, unit, quantity, unit_price, line_total) \
++                 VALUES ({tenant_id}, {sale_id}, {product_id}, 'A1', 'Produk', 'pcs', {quantity}::numeric, {price}::numeric, 1)"
++            )
++            .insert()
++            .await
++        })
++    };
++    assert!(item("0", "10").await.is_err());
++    assert!(item("1", "0").await.is_err());
++    assert!(item("1", "10").await.is_ok());
++    // One line per product in a sale.
++    assert!(item("2", "10").await.is_err());
++
++    let payment = |method: &'static str, tendered: &'static str, change: &'static str| {
++        within_tenant_of(&shop.tenant, async move || {
++            db::query!(
++                "INSERT INTO sale_payments (tenant_id, sale_id, payment_method, amount, tendered, change_given) \
++                 VALUES ({tenant_id}, {sale_id}, {method}, 100, {tendered}::numeric, {change}::numeric)"
++            )
++            .insert()
++            .await
++        })
++    };
++    // Money received is for cash only, never less than the amount, and the change is exactly the rest.
++    assert!(payment("transfer", "100", "0").await.is_err());
++    assert!(payment("cash", "99", "-1").await.is_err());
++    assert!(payment("cash", "150", "40").await.is_err());
++    assert!(payment("kartu", "100", "0").await.is_err());
++    assert!(payment("cash", "150", "50").await.is_ok());
++    // One payment per sale.
++    assert!(payment("cash", "100", "0").await.is_err());
++
++    Ok(())
++}
++
++#[laravel::test]
++async fn a_product_used_by_a_transaction_keeps_its_sku_and_unit(_app: Application) -> laravel::Result<()> {
++    let shop = shop().await?;
++    let boxes = Unit::factory()
++        .for_(Unit::tenant, &shop.tenant)
++        .create()
++        .name("Box")
++        .abbreviation("box")
++        .await?;
++    let fresh = product_of(&shop, "NEW1").await?;
++    let used = product_of(&shop, "USED1").await?;
++    seed(&shop, &used, "5").await?;
++
++    let details = |product: &Product, sku: &str, unit: &Unit, name: &str| {
++        ProductDetails {
++            sku: sku.to_string(),
++            barcode: None,
++            name: name.to_string(),
++            description: None,
++            category_id: None,
++            unit_id: unit.id,
++            buy_price: dec("8000"),
++            sell_price: dec("12000"),
++            min_stock: dec("0"),
++        }
++        .with_name_of(product)
++    };
++    laravel::context::add("tenant_id", shop.tenant.id);
++
++    // A product no document has touched can still change its SKU and unit.
++    assert!(
++        update_product(&shop.admin, fresh.id, details(&fresh, "NEW2", &boxes, "Baru"))
++            .await
++            .is_ok()
++    );
++
++    // One that has stock movements cannot: not the SKU, not the unit. Name and prices are free.
++    for attempt in [
++        details(&used, "USED2", &shop.unit, "Sama"),
++        details(&used, "USED1", &boxes, "Sama"),
++    ] {
++        let refused = update_product(&shop.admin, used.id, attempt).await;
++        assert!(matches!(
++            refused
++                .as_ref()
++                .err()
++                .and_then(|error| error.downcast_ref::<ProductError>()),
++            Some(ProductError::IdentityLocked)
++        ));
++    }
++    assert!(
++        update_product(&shop.admin, used.id, details(&used, "USED1", &shop.unit, "Nama lain"))
++            .await
++            .is_ok()
++    );
++
++    // A product in a sale is locked too: sell it without any stock movement before (a stock-free product has no
++    // balance to sell from, so the sale goes through its own movement).
++    let sold = product_of(&shop, "SOLD1").await?;
++    seed(&shop, &sold, "5").await?;
++    create_sale(
++        &shop.admin,
++        SaleInput {
++            outlet_id: shop.outlet.id,
++            member_id: None,
++            idempotency_key: key(1),
++            payment_method: "cash".to_string(),
++            tendered: None,
++            lines: vec![SaleLine {
++                product_id: sold.id,
++                quantity: dec("1"),
++            }],
++        },
++    )
++    .await?;
++    let in_sale = within_tenant_of(&shop.tenant, async || Ok(SaleItem::query().count().await?)).await?;
++    assert_eq!(in_sale, 1);
++    let refused = update_product(&shop.admin, sold.id, details(&sold, "SOLD2", &shop.unit, "x")).await;
++    assert!(matches!(
++        refused
++            .as_ref()
++            .err()
++            .and_then(|error| error.downcast_ref::<ProductError>()),
++        Some(ProductError::IdentityLocked)
++    ));
++
++    Ok(())
++}
++
++trait WithName {
++    fn with_name_of(self, product: &Product) -> Self;
++}
++
++impl WithName for ProductDetails {
++    /// Keeps the barcode the product already has, so a test changes only what it means to.
++    fn with_name_of(mut self, product: &Product) -> Self {
++        self.barcode = product.barcode.clone();
++
++        self
++    }
++}
++
++#[laravel::test]
++async fn numbers_are_per_tenant_and_per_year(app: Application) -> laravel::Result<()> {
++    let one = shop().await?;
++    let two = shop().await?;
++    let product_one = product_of(&one, "A1").await?;
++    let product_two = product_of(&two, "A1").await?;
++    seed(&one, &product_one, "10").await?;
++    seed(&two, &product_two, "10").await?;
++
++    app.travel_to("2026-12-31T16:59:00Z".parse::<laravel::time::Timestamp>().unwrap());
++    app.post("/kasir/sales")
++        .acting_as(&one.admin)
++        .json(body(&one, &key(1), &[(&product_one, "1")]))
++        .await
++        .assert_json_path("number", "SAL-2026-000001");
++    app.post("/kasir/sales")
++        .acting_as(&two.admin)
++        .json(body(&two, &key(1), &[(&product_two, "1")]))
++        .await
++        .assert_json_path("number", "SAL-2026-000001");
++    // The same key in another tenant is another sale; and after midnight in Jakarta the year and counter start over.
++    app.travel_to("2026-12-31T17:00:00Z".parse::<laravel::time::Timestamp>().unwrap());
++    app.post("/kasir/sales")
++        .acting_as(&one.admin)
++        .json(body(&one, &key(2), &[(&product_one, "1")]))
++        .await
++        .assert_json_path("number", "SAL-2027-000001");
++
++    Ok(())
++}

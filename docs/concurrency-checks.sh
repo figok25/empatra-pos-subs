@@ -7,23 +7,36 @@
 #   C2 dua dokumen dengan item terbalik urutannya, dikunci berurut menurut id: selesai tanpa deadlock;
 #   C3 kontrol: kunci dengan urutan terbalik memang deadlock (bukti bahwa C2 tidak lolos secara kebetulan);
 #   C4 pengiriman stok memegang kunci bersama pada gudang: penonaktifan (kunci eksklusif) menunggu, lalu melihat stoknya;
-#   C5 nomor dokumen: sesi kedua menunggu penghitung, dan bila sesi pertama batal, nomornya dipakai sesi kedua (tanpa lubang).
+#   C5 nomor dokumen: sesi kedua menunggu penghitung, dan bila sesi pertama batal, nomornya dipakai sesi kedua (tanpa lubang);
+#   C6 kunci idempotensi penjualan (patch 4.5): dua permintaan dengan kunci yang sama bergantian lewat kunci penasihat, dan
+#      tanpa kunci itu yang kedua baru gagal di indeks unik.
 #
 # Jalankan sebagai empatra_runtime pada database staging (atau sandbox) yang sudah dimigrasi:
 #   PGPASSWORD=... bash docs/concurrency-checks.sh "postgres://empatra_runtime@host/empatra"
 # Data uji (satu tenant "conc-probe") dibuat dan dihapus lagi oleh skrip ini; yang bersisa hanya bila skrip terhenti.
 set -u
-URL="${1:?usage: concurrency-checks.sh <connection-url of empatra_runtime>}"
+URL="${1:?usage: concurrency-checks.sh <runtime-url>}"
+ADMIN_URL="${PROBE_ADMIN_URL:?set PROBE_ADMIN_URL to database owner connection}"
+
 q() { psql "$URL" -v ON_ERROR_STOP=1 -qAt "$@"; }
+admin_q() { psql "$ADMIN_URL" -v ON_ERROR_STOP=1 -qAt "$@"; }
 SCOPE="set local role empatra_app; select set_config('app.tenant_id', '\$T', true);"
 
-T=$(q -c "insert into tenants (name, slug, status) values ('Conc probe', 'conc-probe', 'active') returning id")
+T=$(admin_q -c "insert into tenants (name, slug, status) values ('Conc probe', 'conc-probe', 'active') returning id")
 scope() { echo "set local role empatra_app; select set_config('app.tenant_id', '$T', true);"; }
 
 cleanup() {
   q -c "begin; $(scope)
-        delete from tenant_counters; delete from stocks; delete from products; delete from units; delete from warehouses; reset role;
-        delete from tenants where id = $T; commit;" >/dev/null 2>&1
+        delete from tenant_counters;
+        delete from sales;
+        delete from stocks;
+        delete from products;
+        delete from units;
+        delete from outlets;
+        delete from warehouses;
+        commit;" >/dev/null 2>&1
+
+  admin_q -c "delete from tenants where id = $T;" >/dev/null 2>&1
 }
 trap cleanup EXIT
 
@@ -108,3 +121,30 @@ GOT=$(q -c "begin; $(scope) $COUNTER; commit;" | grep -E '^[0-9]+$' | tail -1)
 WAITED=$(( $(now_ms) - START ))
 wait
 echo "sesi B menunggu ${WAITED} ms dan mendapat ${GOT} (harapan: >= 1500 dan 1)"
+
+echo "== C6 kunci idempotensi penjualan: dua permintaan dengan kunci sama bergantian (harapan: sesi B menunggu >= 1500 ms, lalu melihat 1 penjualan dan tidak menambah)"
+q >/dev/null <<SQL
+begin; $(scope)
+insert into outlets (tenant_id, code, name) values ($T, 'O1', 'O1');
+commit;
+SQL
+O=$(q -c "begin; $(scope) select id from outlets; commit;" | tail -1)
+KEY1="conc-key-0000000001"
+KEY2="conc-key-0000000002"
+sale_sql() { echo "insert into sales (tenant_id, number, idempotency_key, outlet_id, warehouse_id, total, created_at, updated_at) values ($T, '$1', '$2', $O, $W, 100, now(), now());"; }
+LOCKSQL="select pg_advisory_xact_lock(hashtext('sale:$T:$KEY1'));"
+( q -c "begin; $(scope) $LOCKSQL select pg_sleep(2); $(sale_sql SAL-C-1 $KEY1) commit;" >/dev/null ) &
+sleep 0.5
+START=$(now_ms)
+SEEN=$(q -c "begin; $(scope) $LOCKSQL select count(*) from sales where idempotency_key = '$KEY1'; commit;" | grep -E '^[0-9]+$' | tail -1)
+WAITED=$(( $(now_ms) - START ))
+wait
+echo "sesi B menunggu ${WAITED} ms dan melihat ${SEEN} penjualan dengan kunci itu (harapan: >= 1500 dan 1)"
+
+echo "== C6b kontrol: tanpa kunci penasihat sesi B tidak melihat apa-apa dan INSERT-nya baru gagal di indeks unik (harapan: 0, lalu GALAT sales_tenant_id_idempotency_key_unique)"
+( q -c "begin; $(scope) $(sale_sql SAL-C-2 $KEY2) select pg_sleep(2); commit;" >/dev/null ) &
+sleep 0.5
+SEEN=$(q -c "begin; $(scope) select count(*) from sales where idempotency_key = '$KEY2'; commit;" | grep -E '^[0-9]+$' | tail -1)
+echo "sesi B melihat ${SEEN} penjualan sebelum sesi A commit (harapan: 0)"
+q -c "begin; $(scope) $(sale_sql SAL-C-3 $KEY2) commit;" 2>&1 | grep -o 'sales_tenant_id_idempotency_key_unique' | head -1
+wait
