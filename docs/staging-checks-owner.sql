@@ -30,7 +30,7 @@ from information_schema.role_table_grants
 where grantee = 'empatra_app'
 group by table_name order by table_name;
 
-\echo '== A6 hak empatra_runtime pada tabel aplikasi (harapan: DELETE,INSERT,SELECT,UPDATE untuk semua tabel di bawah, kecuali product_price_changes, stock_movements, stock_adjustments dan stock_adjustment_items yang hanya INSERT,SELECT: D96 mencabut UPDATE dan DELETE)'
+\echo '== A6 hak empatra_runtime pada tabel aplikasi (harapan, hanya pada database yang tabelnya dibuat oleh empatra_owner sehingga ALTER DEFAULT PRIVILEGES berlaku: DELETE,INSERT,SELECT,UPDATE untuk semua tabel di bawah, kecuali product_price_changes, stock_movements, stock_adjustments dan stock_adjustment_items yang hanya INSERT,SELECT: D96 mencabut UPDATE dan DELETE)'
 select table_name, string_agg(privilege_type, ',' order by privilege_type) as privileges
 from information_schema.role_table_grants
 where grantee = 'empatra_runtime' and table_name in
@@ -43,7 +43,7 @@ select indexname from pg_indexes
 where indexname in ('subscriptions_one_open_per_tenant', 'platform_payments_one_open_per_invoice', 'invoices_number_unique')
 order by indexname;
 
-\echo '== A8 jumlah migrasi (harapan: 33 setelah patch 4.2; tambah satu per migrasi baru)'
+\echo '== A8 jumlah migrasi (harapan: 41 setelah patch 4.5; tambah satu per migrasi baru)'
 select count(*) as migrations from migrations;
 
 \echo '== A9 jumlah baris audit platform, untuk dibandingkan dengan B3 (catat angkanya)'
@@ -80,7 +80,7 @@ join pg_class k on k.relname = c.table_name and k.relnamespace = 'public'::regna
 where c.table_schema = 'public' and c.column_name = 'tenant_id' and not k.relrowsecurity
 order by c.table_name;
 
-\echo '== A16 indeks (tenant_id, id) sasaran kunci gabungan (harapan: 15 baris: empat belas tabel bisnis dan users_tenant_id_id_unique)'
+\echo '== A16 indeks (tenant_id, id) sasaran kunci gabungan (harapan: 23 baris: dua puluh dua tabel bisnis dan users_tenant_id_id_unique)'
 select indexname from pg_indexes where schemaname = 'public' and indexname like '%tenant_id_id_unique' order by indexname;
 
 \echo '== A17 kunci asing gabungan dua kolom (harapan: dua puluh enam baris: expenses>expense_categories, expenses>outlets, outlets>warehouses, product_price_changes>products, products>categories, products>units, purchase_items>products, purchase_items>purchases, purchase_payments>purchases, purchases>suppliers, purchases>warehouses, sale_items>products, sale_items>sales, sale_payments>sales, sales>members, sales>outlets, sales>warehouses, stock_adjustment_items>products, stock_adjustment_items>stock_adjustments, stock_adjustments>warehouses, stock_movements>products, stock_movements>warehouses, stocks>products, stocks>warehouses, user_outlets>outlets, user_outlets>users)'

@@ -11,8 +11,11 @@
 #   C6 kunci idempotensi penjualan (patch 4.5): dua permintaan dengan kunci yang sama bergantian lewat kunci penasihat, dan
 #      tanpa kunci itu yang kedua baru gagal di indeks unik.
 #
-# Jalankan sebagai empatra_runtime pada database staging (atau sandbox) yang sudah dimigrasi:
-#   PGPASSWORD=... bash docs/concurrency-checks.sh "postgres://empatra_runtime@host/empatra"
+# Jalankan sebagai empatra_runtime pada database staging (atau sandbox) yang sudah dimigrasi. Tenant uji dibuat dan dihapus
+# lewat koneksi pemilik database, karena empatra_runtime tidak boleh menyentuh tabel `tenants`, jadi sambungan pemilik
+# diberikan lewat PROBE_ADMIN_URL:
+#   PROBE_ADMIN_URL="postgres://empatra_owner:...@host/empatra" \
+#     bash docs/concurrency-checks.sh "postgres://empatra_runtime:...@host/empatra"
 # Data uji (satu tenant "conc-probe") dibuat dan dihapus lagi oleh skrip ini; yang bersisa hanya bila skrip terhenti.
 set -u
 URL="${1:?usage: concurrency-checks.sh <runtime-url>}"
@@ -20,7 +23,6 @@ ADMIN_URL="${PROBE_ADMIN_URL:?set PROBE_ADMIN_URL to database owner connection}"
 
 q() { psql "$URL" -v ON_ERROR_STOP=1 -qAt "$@"; }
 admin_q() { psql "$ADMIN_URL" -v ON_ERROR_STOP=1 -qAt "$@"; }
-SCOPE="set local role empatra_app; select set_config('app.tenant_id', '\$T', true);"
 
 T=$(admin_q -c "insert into tenants (name, slug, status) values ('Conc probe', 'conc-probe', 'active') returning id")
 scope() { echo "set local role empatra_app; select set_config('app.tenant_id', '$T', true);"; }

@@ -98,6 +98,33 @@ fn valid_key(key: &str) -> bool {
     (16..=64).contains(&key.len()) && key.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
+/// The outlet a user may sell at, with its default warehouse: active, assigned to the user (an admin needs no
+/// assignment), and with an active default warehouse. The cashier screen uses the same check to show stock, so what
+/// it shows is what a sale would draw from. Run inside `within_tenant`.
+pub async fn sellable_outlet(actor: &User, outlet_id: u64) -> laravel::Result<(Outlet, u64)> {
+    let outlet = Outlet::find(outlet_id)
+        .await?
+        .filter(|outlet| outlet.is_active)
+        .ok_or(SaleError::OutletUnavailable)?;
+    if actor.role != Role::TenantAdmin {
+        let assigned = UserOutlet::query()
+            .filter(UserOutlet::user_id.eq(actor.id))
+            .filter(UserOutlet::outlet_id.eq(outlet.id))
+            .exists()
+            .await?;
+        if !assigned {
+            return Err(SaleError::OutletNotAssigned.into());
+        }
+    }
+    let warehouse_id = outlet.default_warehouse_id.ok_or(SaleError::NoWarehouse)?;
+    Warehouse::find(warehouse_id)
+        .await?
+        .filter(|warehouse| warehouse.is_active)
+        .ok_or(SaleError::NoWarehouse)?;
+
+    Ok((outlet, warehouse_id))
+}
+
 /// Completes a sale: takes the stock out of the outlet's default warehouse, saves the document with the prices and
 /// product details as they are now, records the payment (paid in full), and writes the audit entry, all in one
 /// transaction. If any line lacks stock the whole sale is refused and nothing changes (D90).
@@ -169,25 +196,7 @@ pub async fn create_sale(actor: &User, input: SaleInput) -> laravel::Result<Sale
             });
         }
 
-        let outlet = Outlet::find(input.outlet_id)
-            .await?
-            .filter(|outlet| outlet.is_active)
-            .ok_or(SaleError::OutletUnavailable)?;
-        if actor.role != Role::TenantAdmin {
-            let assigned = UserOutlet::query()
-                .filter(UserOutlet::user_id.eq(actor.id))
-                .filter(UserOutlet::outlet_id.eq(outlet.id))
-                .exists()
-                .await?;
-            if !assigned {
-                return Err(SaleError::OutletNotAssigned.into());
-            }
-        }
-        let warehouse_id = outlet.default_warehouse_id.ok_or(SaleError::NoWarehouse)?;
-        Warehouse::find(warehouse_id)
-            .await?
-            .filter(|warehouse| warehouse.is_active)
-            .ok_or(SaleError::NoWarehouse)?;
+        let (outlet, warehouse_id) = sellable_outlet(actor, input.outlet_id).await?;
         if let Some(member_id) = input.member_id {
             Member::find(member_id)
                 .await?

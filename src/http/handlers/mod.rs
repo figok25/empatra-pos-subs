@@ -3,6 +3,7 @@ pub mod areas;
 pub mod auth;
 pub mod billing;
 pub mod cashier_activation;
+pub mod cashier_lookup;
 pub mod cashier_passwords;
 pub mod cashiers;
 pub mod categories;

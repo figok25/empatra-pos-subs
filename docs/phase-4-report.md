@@ -14,6 +14,8 @@ blueprint v1. Phase 3 sudah di `main` (commit `735617f` dan `ee48508`); Phase 4 
 | 4.4 | Pembelian (tanpa pembayaran): `purchases` dan `purchase_items`, draf yang boleh diubah dan dihapus, penerimaan barang yang menambah stok (`PUR-<tahun>-<6 digit>`), daftar, form, rincian, menu Transaksi | 9 test baru; skrip staging A3 sampai A6 dan A17 diperbarui | Menunggu uji pemilik |
 | 4.4b | Pembayaran pembelian: `purchase_payments` (dicatat untuk pembelian diterima, tanpa kelebihan bayar, dibatalkan satu per satu dengan alasan), status bayar dan sisa tagihan dihitung, kolom bayar dan total hutang di daftar pembelian | 6 test baru; skrip staging A3 sampai A6 dan A17 diperbarui | Menunggu uji pemilik |
 | 4.5 | Penjualan inti, tanpa layar: `sales`, `sale_items`, `sale_payments`, finalisasi atomik lewat `POST /kasir/sales` (JSON), kunci idempotensi, penguncian SKU dan satuan produk | 8 test baru; C6 pada `concurrency-checks.sh` dijalankan di PostgreSQL lokal; skrip staging A3 sampai A6 dan A17 diperbarui | Menunggu uji pemilik (tanpa uji browser) |
+| 4.6 | Layar kasir (`/kasir`): pencarian produk dan member (`GET /kasir/products`, `GET /kasir/members`), keranjang, pembayaran dan kembalian, penjualan lewat `POST /kasir/sales`; tanpa struk | 4 test baru (pencarian); fungsi hitung uang diuji dengan Node; pengukuran 50.000 produk; antarmuka belum diuji otomatis | Menunggu uji browser pemilik |
+| 4.6b | Struk (HTML 58 dan 80 mm) dan `receipt_footer` outlet | | Belum |
 | 4.4 | Pembelian | | Belum |
 | 4.5 | Penjualan (inti) | | Belum |
 | 4.6 | Layar kasir dan struk | | Belum |
@@ -96,6 +98,16 @@ keputusan 1 sampai 14 proposal, D99 sampai D102 untuk tambahan.
 - **D127** (4.5) SKU dan satuan produk terkunci begitu produk muncul di pembelian (termasuk draf), penjualan, penyesuaian stok, atau mutasi stok (butir 14, D95). Nama, kategori, dan harga tetap bisa diubah karena penjualan menyimpan salinannya.
 - **D128** (4.5) Admin dan kasir menjual lewat `POST /kasir/sales` (JSON) di grup `Needs::Operations`. Belum ada halaman: layar kasir di 4.6, daftar dan void di 4.7 (D101).
 
+- **D129** (4.6) `/kasir` menjadi layar kasir (React, tata letak untuk ponsel dan layar lebar), untuk kasir dan admin. Outlet dipilih otomatis bila hanya satu yang boleh dipakai; pilihan terakhir diingat di perangkat; mengganti outlet mengosongkan keranjang (dengan konfirmasi).
+- **D130** (4.6) Pencarian produk `GET /kasir/products?outlet_id=&q=`: nama, SKU, atau barcode (tanpa membedakan huruf), maksimal 20 hasil urut nama, hanya produk aktif berharga jual > 0, dengan saldo di gudang default outlet itu (informasi; server tetap memutuskan). Outlet diperiksa dengan `sellable_outlet`, aturan yang sama dengan penjualan. `exact` memuat id produk yang barcodenya sama persis dengan teks; Enter pada hasil `exact` (atau pada satu-satunya hasil) langsung memasukkannya ke keranjang.
+- **D131** (4.6) Keranjang disimpan di `sessionStorage` (tahan muat ulang, hilang saat tab ditutup). Produk yang sama digabung (jumlah bertambah satu), jumlah boleh 3 desimal, peringatan bila melebihi saldo yang terlihat. Harga tidak bisa diubah kasir. Jumlah baris dan total dihitung dengan `BigInt` dan pembulatan setengah naik yang sama dengan server.
+- **D132** (4.6) Member opsional, dicari lewat `GET /kasir/members?q=` (kode, nama, atau telepon; aktif saja; maksimal 20); bawaannya tanpa member.
+- **D133** (4.6) Pembayaran: empat cara bayar. Tunai punya kolom uang diterima (boleh kosong), tombol cepat (uang pas, 20rb, 50rb, 100rb), dan kembalian langsung; tombol Bayar nonaktif bila uang diterima kurang dari total atau jumlah baris tidak valid.
+- **D134** (4.6) Kunci idempotensi dibuat di klien saat Bayar ditekan dan **dibuang setiap kali isi keranjang, member, cara bayar, uang diterima, atau outlet berubah**. Setelah koneksi putus atau galat server, kunci yang sama dipakai lagi oleh tombol "Coba lagi" (bila penjualan ternyata sudah masuk, server mengembalikan yang lama dan tidak mengurangi stok lagi). Setelah penolakan (4xx) kunci dibuang. Alasan aturan perubahan: server mengembalikan penjualan lama untuk kunci yang sama tanpa memeriksa isinya (butir 46).
+- **D135** (4.6) Setelah berhasil: ringkasan (nomor, total, cara bayar, uang diterima, kembalian, dan tanda bila ini pengiriman ulang), lalu "Transaksi baru". Tombol cetak struk menyusul di 4.6b. Sesi yang berakhir (jawaban berupa pengalihan ke halaman login) menampilkan pesan, bukan layar kosong.
+- **D136** (4.6) Pencarian tidak memerlukan indeks trigram: dengan 50.000 produk satu tenant (dan 20.000 milik tenant lain) di PostgreSQL 17 sandbox, pencarian `ilike` pada nama, SKU, dan barcode berurutan nama dengan `limit 20` memerlukan 13 sampai 31 ms (terburuk: satu huruf yang cocok dengan hampir semua baris), menghitung baris pencarian 13 sampai 14 ms, dan halaman produk ke-1000 (`offset 25000`) 53 ms. Batas yang disepakati 100 ms.
+- **D137** (4.6b) Struk berupa halaman HTML gaya cetak untuk 58 mm (bawaan) dan 80 mm (pilihan yang diingat per perangkat), `receipt_footer` pada outlet (D100), dan kasir hanya boleh membuka struk penjualannya sendiri (D101).
+
 ## 3. Temuan patch 4.1
 
 - **Test dua koneksi tidak mungkin di test Rust.** Tiap test berjalan dalam transaksi yang tidak pernah di-commit (`docs/testing.md` crate), jadi koneksi kedua tidak melihat datanya. Proposal menyebut "test dua koneksi"; yang dibuat gantinya adalah `docs/concurrency-checks.sh`, dua sesi `psql` sungguhan pada tabel yang sama. Hasil di sandbox (PostgreSQL 17, role sungguhan): sesi kedua menunggu 1,5 detik dan melihat stok nol, `CHECK` menolak pengurangan nekat, dua dokumen berurutan terbalik selesai tanpa deadlock, kontrol berurutan terbalik memang deadlock, dan penonaktifan gudang menunggu pengiriman stok yang sedang berjalan. Ini membuktikan **pola kunci di database**, bukan aksi Rust itu sendiri; aksi Rust diuji untuk logika dan atomisitas dalam satu koneksi. Butir 28 daftar uji akhir mencatat sisanya.
@@ -140,9 +152,17 @@ keputusan 1 sampai 14 proposal, D99 sampai D102 untuk tambahan.
 - **Penguncian SKU mencakup draf pembelian:** produk di `purchase_items` (bahkan draf) tidak bisa berganti SKU atau satuan; cabang `sale_items` pada pemeriksaan praktis tumpang tindih dengan mutasi stok, karena setiap penjualan membuat mutasi.
 - **Skrip staging pemilik** diperbarui lagi dan dicocokkan di database lokal: 23 tabel ber-RLS, 25 kebijakan, 18 tabel hak penuh, 26 kunci gabungan; belum dijalankan di staging pemilik.
 
+## 3f. Temuan patch 4.6
+
+- **Fetch dari halaman memenuhi CSRF tanpa token:** `PreventRequestForgery` meloloskan permintaan yang membawa `Sec-Fetch-Site: same-origin`, yang dikirim browser sendiri; token dari cookie `XSRF-TOKEN` tetap dikirim sebagai cadangan di `lib/cashierApi.ts`.
+- **Sesi yang berakhir menjawab pengalihan HTML, bukan JSON:** permintaan tamu ke `/kasir/products` dijawab 302 ke `/login` (test memastikannya), jadi klien mengenali `response.redirected` atau jawaban non-JSON sebagai sesi berakhir.
+- **Pemeriksaan outlet dipakai ulang:** `sellable_outlet` dipisahkan dari `create_sale`; pencarian stok dan penjualan memakai aturan yang sama (aktif, ditugaskan, gudang default aktif).
+- **Pengukuran dilakukan di sandbox:** satu mesin, PostgreSQL 17, data acak berbentuk md5; bukan perangkat keras atau data nyata pemilik (butir 15 tetap menyarankan pengukuran ulang di staging).
+- **Hasil uji pemilik patch 4.5** dicatat di `docs/staging-results-2026-12-22.md`; teks harapan A6, A8, dan A16 pada `staging-checks-owner.sql` dan kepala `concurrency-checks.sh` diperbaiki.
+
 ## 4. Belum terbukti
 
-Lihat `docs/final-test-checklist.md` butir 24 sampai 27 (ditambahkan di patch 4.0) dan butir 29 sampai 32 (patch 4.3) butir 33 sampai 36 (patch 4.4), dan butir 37 sampai 39 (patch 4.4b), dan butir 40 sampai 43 (patch 4.5).
+Lihat `docs/final-test-checklist.md` butir 24 sampai 27 (ditambahkan di patch 4.0) dan butir 29 sampai 32 (patch 4.3) butir 33 sampai 36 (patch 4.4), dan butir 37 sampai 39 (patch 4.4b), butir 40 sampai 43 (patch 4.5), dan butir 44 sampai 46 (patch 4.6).
 
 ## 5. Serah-terima ke sesi berikutnya (19 Desember 2026)
 
