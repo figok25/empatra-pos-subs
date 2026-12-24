@@ -21,6 +21,7 @@ export default function OutletForm({ outlet, warehouses, submitLabel }: Props) {
         phone: outlet?.phone ?? '',
         manager_name: outlet?.manager_name ?? '',
         default_warehouse_id: outlet?.default_warehouse_id ? String(outlet.default_warehouse_id) : '',
+        receipt_footer: outlet?.receipt_footer ?? '',
     });
 
     function submit(event: FormEvent) {
@@ -132,6 +133,24 @@ export default function OutletForm({ outlet, warehouses, submitLabel }: Props) {
                 {form.errors.default_warehouse_id && (
                     <p className="text-sm text-red-600">{form.errors.default_warehouse_id}</p>
                 )}
+            </div>
+
+            <div className="space-y-1">
+                <label htmlFor="receipt_footer" className="text-sm font-medium">
+                    Teks di bawah struk
+                </label>
+                <input
+                    id="receipt_footer"
+                    value={form.data.receipt_footer}
+                    onChange={(event) => form.setData('receipt_footer', event.target.value)}
+                    maxLength={255}
+                    autoComplete="off"
+                    className={inputClass}
+                />
+                <p className="text-xs text-zinc-500">
+                    Opsional, dicetak di bagian bawah struk, misalnya "Terima kasih, barang tidak dapat ditukar".
+                </p>
+                {form.errors.receipt_footer && <p className="text-sm text-red-600">{form.errors.receipt_footer}</p>}
             </div>
 
             <div className="flex items-center gap-3">

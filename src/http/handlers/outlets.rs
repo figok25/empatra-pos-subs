@@ -37,6 +37,8 @@ pub struct SaveOutlet {
     manager_name: Option<String>,
     #[validate(min_value(1).message(":Attribute tidak valid."), invalid = ":Attribute tidak valid.", label = "gudang default")]
     default_warehouse_id: Option<u64>,
+    #[validate(max_length(255).message(":Attribute maksimal :max karakter."), label = "teks bawah struk")]
+    receipt_footer: Option<String>,
 }
 
 impl ValidatesRequest for SaveOutlet {
@@ -54,6 +56,7 @@ impl From<SaveOutlet> for OutletDetails {
             phone: form.phone,
             manager_name: form.manager_name,
             default_warehouse_id: form.default_warehouse_id,
+            receipt_footer: form.receipt_footer,
         }
     }
 }

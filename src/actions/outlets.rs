@@ -79,6 +79,7 @@ pub async fn create_outlet(details: OutletDetails) -> laravel::Result<Outlet> {
                 phone: details.phone,
                 manager_name: details.manager_name,
                 default_warehouse_id: details.default_warehouse_id,
+                receipt_footer: details.receipt_footer,
             })
             .await
         })
@@ -105,6 +106,7 @@ pub async fn update_outlet(id: u64, details: OutletDetails) -> laravel::Result<O
                 phone: details.phone,
                 manager_name: details.manager_name,
                 default_warehouse_id: details.default_warehouse_id,
+                receipt_footer: details.receipt_footer,
             })
             .await?;
 

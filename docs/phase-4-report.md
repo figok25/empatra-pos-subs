@@ -15,7 +15,7 @@ blueprint v1. Phase 3 sudah di `main` (commit `735617f` dan `ee48508`); Phase 4 
 | 4.4b | Pembayaran pembelian: `purchase_payments` (dicatat untuk pembelian diterima, tanpa kelebihan bayar, dibatalkan satu per satu dengan alasan), status bayar dan sisa tagihan dihitung, kolom bayar dan total hutang di daftar pembelian | 6 test baru; skrip staging A3 sampai A6 dan A17 diperbarui | Menunggu uji pemilik |
 | 4.5 | Penjualan inti, tanpa layar: `sales`, `sale_items`, `sale_payments`, finalisasi atomik lewat `POST /kasir/sales` (JSON), kunci idempotensi, penguncian SKU dan satuan produk | 8 test baru; C6 pada `concurrency-checks.sh` dijalankan di PostgreSQL lokal; skrip staging A3 sampai A6 dan A17 diperbarui | Menunggu uji pemilik (tanpa uji browser) |
 | 4.6 | Layar kasir (`/kasir`): pencarian produk dan member (`GET /kasir/products`, `GET /kasir/members`), keranjang, pembayaran dan kembalian, penjualan lewat `POST /kasir/sales`; tanpa struk | 4 test baru (pencarian); fungsi hitung uang diuji dengan Node; pengukuran 50.000 produk; antarmuka belum diuji otomatis | Menunggu uji browser pemilik |
-| 4.6b | Struk (HTML 58 dan 80 mm) dan `receipt_footer` outlet | | Belum |
+| 4.6b | Struk: halaman cetak 58 dan 80 mm (`GET /kasir/sales/{id}/receipt`), tombol Cetak struk setelah penjualan, dan `receipt_footer` pada outlet (migrasi dan form outlet) | 3 test baru; angka A8 menjadi 42 | Menunggu uji browser dan printer pemilik |
 | 4.4 | Pembelian | | Belum |
 | 4.5 | Penjualan (inti) | | Belum |
 | 4.6 | Layar kasir dan struk | | Belum |
@@ -108,6 +108,9 @@ keputusan 1 sampai 14 proposal, D99 sampai D102 untuk tambahan.
 - **D136** (4.6) Pencarian tidak memerlukan indeks trigram: dengan 50.000 produk satu tenant (dan 20.000 milik tenant lain) di PostgreSQL 17 sandbox, pencarian `ilike` pada nama, SKU, dan barcode berurutan nama dengan `limit 20` memerlukan 13 sampai 31 ms (terburuk: satu huruf yang cocok dengan hampir semua baris), menghitung baris pencarian 13 sampai 14 ms, dan halaman produk ke-1000 (`offset 25000`) 53 ms. Batas yang disepakati 100 ms.
 - **D137** (4.6b) Struk berupa halaman HTML gaya cetak untuk 58 mm (bawaan) dan 80 mm (pilihan yang diingat per perangkat), `receipt_footer` pada outlet (D100), dan kasir hanya boleh membuka struk penjualannya sendiri (D101).
 
+- **D138** (4.6b) Struk dibuka di tab baru lewat tombol "Cetak struk" pada ringkasan penjualan. Isinya: nama usaha; outlet dengan alamat dan telepon bila ada; nomor; tanggal dan jam WIB; kasir; member; baris (nama, jumlah, satuan, harga satuan, jumlah harga) dari salinan penjualan; total; cara bayar; uang diterima dan kembalian; teks bawah struk. Lebar 58 mm (bawaan) atau 80 mm, pilihan diingat per perangkat. Penjualan yang dibatalkan ditandai "DIBATALKAN". Kasir hanya bisa membuka struk penjualannya sendiri (403 untuk milik orang lain); admin membuka semua struk tenant. Nama, alamat, telepon, dan teks bawah struk outlet dibaca saat struk dibuka, bukan salinan penjualan (butir 48).
+- **D139** (4.6b) `outlets.receipt_footer` (`varchar(255)`, boleh kosong), diisi di form outlet dengan batas 255 karakter.
+
 ## 3. Temuan patch 4.1
 
 - **Test dua koneksi tidak mungkin di test Rust.** Tiap test berjalan dalam transaksi yang tidak pernah di-commit (`docs/testing.md` crate), jadi koneksi kedua tidak melihat datanya. Proposal menyebut "test dua koneksi"; yang dibuat gantinya adalah `docs/concurrency-checks.sh`, dua sesi `psql` sungguhan pada tabel yang sama. Hasil di sandbox (PostgreSQL 17, role sungguhan): sesi kedua menunggu 1,5 detik dan melihat stok nol, `CHECK` menolak pengurangan nekat, dua dokumen berurutan terbalik selesai tanpa deadlock, kontrol berurutan terbalik memang deadlock, dan penonaktifan gudang menunggu pengiriman stok yang sedang berjalan. Ini membuktikan **pola kunci di database**, bukan aksi Rust itu sendiri; aksi Rust diuji untuk logika dan atomisitas dalam satu koneksi. Butir 28 daftar uji akhir mencatat sisanya.
@@ -160,9 +163,16 @@ keputusan 1 sampai 14 proposal, D99 sampai D102 untuk tambahan.
 - **Pengukuran dilakukan di sandbox:** satu mesin, PostgreSQL 17, data acak berbentuk md5; bukan perangkat keras atau data nyata pemilik (butir 15 tetap menyarankan pengukuran ulang di staging).
 - **Hasil uji pemilik patch 4.5** dicatat di `docs/staging-results-2026-12-22.md`; teks harapan A6, A8, dan A16 pada `staging-checks-owner.sql` dan kepala `concurrency-checks.sh` diperbaiki.
 
+## 3g. Temuan patch 4.6b
+
+- **Cetak lewat CSS, bukan perpustakaan:** halaman struk memasang `@page { size: 58mm auto }` (atau 80 mm) dan menyembunyikan semua selain `#receipt` saat dicetak; kontrol di layar memakai varian `print:hidden`. Lebar bidang cetak 48 mm untuk kertas 58 mm dan 72 mm untuk 80 mm, ukuran yang lazim pada printer termal, dan belum dicoba pada printer mana pun (butir 47).
+- **Akses struk memakai `Option`:** `(admin atau pembuat penjualan).then_some(()).or_abort(403)` mengubah aturan menjadi satu rantai; penjualan milik tenant lain 404 karena RLS, dan id yang tidak ada juga 404.
+- **Kolom baru tidak perlu hak baru:** `empatra_app` memegang hak tingkat tabel pada `outlets`, jadi `alter table outlets add column` cukup; skrip staging tidak berubah kecuali A8 (42 migrasi).
+- **Struk hanya terjangkau dari ringkasan penjualan** sampai daftar penjualan ada di 4.7.
+
 ## 4. Belum terbukti
 
-Lihat `docs/final-test-checklist.md` butir 24 sampai 27 (ditambahkan di patch 4.0) dan butir 29 sampai 32 (patch 4.3) butir 33 sampai 36 (patch 4.4), dan butir 37 sampai 39 (patch 4.4b), butir 40 sampai 43 (patch 4.5), dan butir 44 sampai 46 (patch 4.6).
+Lihat `docs/final-test-checklist.md` butir 24 sampai 27 (ditambahkan di patch 4.0) dan butir 29 sampai 32 (patch 4.3) butir 33 sampai 36 (patch 4.4), dan butir 37 sampai 39 (patch 4.4b), butir 40 sampai 43 (patch 4.5), dan butir 44 sampai 46 (patch 4.6), dan butir 47 sampai 48 (patch 4.6b).
 
 ## 5. Serah-terima ke sesi berikutnya (19 Desember 2026)
 

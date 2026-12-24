@@ -43,7 +43,7 @@ select indexname from pg_indexes
 where indexname in ('subscriptions_one_open_per_tenant', 'platform_payments_one_open_per_invoice', 'invoices_number_unique')
 order by indexname;
 
-\echo '== A8 jumlah migrasi (harapan: 41 setelah patch 4.5; tambah satu per migrasi baru)'
+\echo '== A8 jumlah migrasi (harapan: 42 setelah patch 4.6b; tambah satu per migrasi baru)'
 select count(*) as migrations from migrations;
 
 \echo '== A9 jumlah baris audit platform, untuk dibandingkan dengan B3 (catat angkanya)'

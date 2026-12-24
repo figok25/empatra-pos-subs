@@ -6,5 +6,6 @@ export interface Outlet {
     phone: string | null;
     manager_name: string | null;
     default_warehouse_id: number | null;
+    receipt_footer: string | null;
     is_active: boolean;
 }

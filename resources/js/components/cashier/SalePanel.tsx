@@ -174,6 +174,14 @@ export default function SalePanel({ tenantId, outlets }: Props) {
                         Penjualan ini sudah tercatat sebelumnya; stok tidak dikurangi lagi.
                     </p>
                 )}
+                <a
+                    href={`/kasir/sales/${done.id}/receipt`}
+                    target="_blank"
+                    rel="noopener"
+                    className="block w-full rounded-md border border-zinc-900 px-4 py-3 text-base font-medium"
+                >
+                    Cetak struk
+                </a>
                 <button
                     type="button"
                     onClick={() => setDone(null)}
